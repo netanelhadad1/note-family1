@@ -1,0 +1,2573 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>רשימות קניות משותפות</title>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --surface: #ffffff;
+      --text: #1c1e21;
+      --muted: #6c727f;
+      --border: #e5e7eb;
+      --orange: #f97316;
+      --orange-dark: #ea580c;
+      --blue: #2f80ed;
+      --blue-dark: #1d64c8;
+      --green: #16a34a;
+      --red: #dc2626;
+      --amber: #f59e0b;
+      --shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+
+      --cal-primary: #2563eb;
+      --cal-primary-dark: #1d4ed8;
+      --cal-primary-soft: #eff6ff;
+      --cal-accent: #0ea5e9;
+      --cal-bg: #f1f5f9;
+      --cal-surface-elevated: #f8fafc;
+      --cal-border: #e2e8f0;
+      --cal-today-bg: #eff6ff;
+      --cal-today-border: #2563eb;
+      --cal-shabbat-bg: #f0f9ff;
+      --cal-parasha-color: #0369a1;
+      --cal-success: #10b981;
+      --cal-success-dark: #059669;
+      --cal-danger: #ef4444;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--surface);
+      color: var(--text);
+      overflow-x: hidden;
+    }
+
+    .app {
+      position: relative;
+      width: 100%;
+      max-width: 480px;
+      height: 100dvh;
+      margin: 0 auto;
+      background: var(--surface);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .screen {
+      position: absolute;
+      inset: 0;
+      display: none;
+      flex-direction: column;
+      background: var(--surface);
+      z-index: 1;
+    }
+
+    .screen.active { display: flex; }
+
+    /* Header */
+    .header {
+      height: 58px;
+      padding: 0 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--surface);
+      flex-shrink: 0;
+    }
+
+    .header-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .header-title {
+      font-size: 24px;
+      font-weight: 700;
+      color: var(--text);
+      margin: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .sync-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 8px rgba(22, 163, 74, 0.55);
+      flex-shrink: 0;
+      transition: background 0.2s, transform 0.2s;
+    }
+
+    .sync-dot.syncing { background: var(--amber); transform: scale(1.25); }
+    .sync-dot.offline { background: var(--red); }
+
+    .header-actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+
+    .icon-btn {
+      width: 40px;
+      height: 40px;
+      border: none;
+      background: transparent;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    .icon-btn:active { background: rgba(0, 0, 0, 0.06); }
+    .icon-btn.spinning { animation: spin 0.8s linear infinite; }
+    @keyframes spin { 100% { transform: rotate(360deg); } }
+
+    /* Dropdown Menu */
+    .menu-backdrop { position: fixed; inset: 0; display: none; z-index: 20; }
+    .menu-backdrop.open { display: block; }
+
+    .dropdown-menu {
+      position: absolute;
+      top: 52px;
+      left: 16px;
+      width: 230px;
+      background: var(--surface);
+      border-radius: 14px;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16);
+      padding: 8px 0;
+      z-index: 25;
+      display: none;
+    }
+
+    .dropdown-menu.open { display: block; }
+
+    .menu-item {
+      width: 100%;
+      padding: 12px 16px;
+      border: none;
+      background: transparent;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 16px;
+      color: var(--text);
+      cursor: pointer;
+      text-align: right;
+      text-decoration: none;
+    }
+
+    .menu-item-right { display: flex; align-items: center; gap: 12px; }
+    .menu-item-state { font-size: 12px; font-weight: 800; padding: 3px 8px; border-radius: 999px; background: #fee2e2; color: #b91c1c; }
+    .menu-item-state.on { background: #dcfce7; color: #15803d; }
+
+    .menu-item:active { background: var(--bg); }
+
+    .test-banner {
+      display: none;
+      margin: 0 16px 8px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: #fee2e2;
+      border: 1px solid #fca5a5;
+      color: #b91c1c;
+      font-size: 13px;
+      font-weight: 700;
+      text-align: center;
+    }
+
+    .test-banner.show { display: block; }
+
+    .home-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 16px 110px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .home-empty {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 20px;
+    }
+
+    .home-empty-text {
+      color: var(--red);
+      font-size: 26px;
+      font-weight: 800;
+      line-height: 1.35;
+    }
+
+    .list-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 12px;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      cursor: pointer;
+    }
+
+    .list-card:active { filter: brightness(0.97); }
+    .list-card-info { flex: 1; min-width: 0; }
+    .list-card-title { font-size: 18px; font-weight: 700; margin-bottom: 4px; }
+    .list-card-date { font-size: 12px; color: #9ca3af; font-weight: 500; }
+    .list-card-note { font-size: 13px; color: #4b5563; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .list-card-meta { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+
+    .count-badge {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--muted);
+      background: rgba(255, 255, 255, 0.72);
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+
+    .card-dots-btn {
+      width: 34px;
+      height: 34px;
+      border: none;
+      background: transparent;
+      border-radius: 50%;
+      font-size: 22px;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .sheet-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.35); display: none; z-index: 50; }
+    .sheet-backdrop.open { display: block; }
+
+    .bottom-sheet {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: #f3f4f6;
+      border-top-left-radius: 22px;
+      border-top-right-radius: 22px;
+      padding: 10px 14px 20px;
+      transform: translateY(100%);
+      transition: transform 0.22s ease-out;
+      z-index: 55;
+      box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.14);
+      max-height: 88dvh;
+      overflow-y: auto;
+    }
+
+    .bottom-sheet.open { transform: translateY(0); }
+    .sheet-handle { width: 40px; height: 4px; background: #c7cbd1; border-radius: 999px; margin: 0 auto 14px; }
+    .sheet-group { background: var(--surface); border-radius: 16px; overflow: hidden; margin-bottom: 10px; }
+
+    .sheet-item {
+      width: 100%;
+      border: none;
+      background: transparent;
+      padding: 15px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 17px;
+      font-weight: 600;
+      color: var(--text);
+      cursor: pointer;
+      border-bottom: 1px solid #f0f2f5;
+      text-align: right;
+    }
+
+    .sheet-item:last-child { border-bottom: none; }
+    .sheet-item-right { display: flex; align-items: center; gap: 12px; }
+    .sheet-item-danger { color: var(--red); }
+
+    .color-picker-panel { display: none; padding: 12px 16px 16px; border-top: 1px solid #f0f2f5; background: #fafafa; }
+    .color-picker-panel.open { display: block; }
+    .color-swatches { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+
+    .color-swatch {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      padding: 4px 2px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .color-circle { width: 38px; height: 38px; border-radius: 50%; border: 2px solid #cbd5e1; }
+    .color-swatch.selected .color-circle { border-color: var(--text); transform: scale(1.1); }
+
+    .item-sheet-top { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px 12px; gap: 8px; }
+    .item-sheet-action-btn { border: none; background: transparent; font-size: 17px; font-weight: 800; cursor: pointer; padding: 6px 8px; border-radius: 8px; }
+    .item-sheet-action-btn.save { color: var(--green); }
+    .item-sheet-action-btn.cancel { color: var(--muted); }
+    .item-sheet-card { background: var(--surface); border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; border: 1px solid var(--border); }
+    .item-sheet-title-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .item-sheet-name { font-size: 20px; font-weight: 800; color: var(--text); }
+    .item-sheet-thumb { width: 44px; height: 44px; border-radius: 0; object-fit: contain; border: none; background: transparent; display: none; flex-shrink: 0; }
+    .item-sheet-thumb.show { display: block; }
+    .qty-row { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+    .qty-btn { width: 46px; height: 46px; border-radius: 12px; border: none; font-size: 24px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .qty-btn.plus { background: var(--green); color: #fff; }
+    .qty-btn.minus { background: #e5e7eb; color: var(--text); }
+    .qty-box { flex: 1; height: 46px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 16px; font-weight: 700; }
+    .note-input { width: 100%; border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; font-size: 15px; background: var(--surface); color: var(--text); outline: none; }
+    .photo-preview-wrap { display: none; align-items: center; justify-content: space-between; gap: 10px; background: transparent; border: none; padding: 6px 4px; margin-bottom: 10px; }
+    .photo-preview-wrap.show { display: flex; }
+    .photo-preview-img { width: 72px; height: 72px; border-radius: 0; object-fit: contain; border: none; background: transparent; }
+    .photo-actions-row { display: flex; gap: 8px; margin-bottom: 10px; }
+    .photo-pick-btn { flex: 1; padding: 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); font-size: 15px; font-weight: 700; color: var(--text); cursor: pointer; }
+    .done-sheet-btn { width: 100%; padding: 14px; border: none; border-radius: 999px; background: var(--green); color: #fff; font-size: 18px; font-weight: 800; cursor: pointer; }
+
+    .fab-orange {
+      position: absolute;
+      bottom: 24px;
+      right: 16px;
+      background: var(--orange);
+      color: #fff;
+      border: none;
+      border-radius: 999px;
+      padding: 14px 24px;
+      font-size: 17px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      box-shadow: var(--shadow);
+      cursor: pointer;
+      z-index: 10;
+    }
+
+    .fab-cart {
+      position: absolute;
+      bottom: 24px;
+      left: 16px;
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      border: 2px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      box-shadow: var(--shadow);
+      cursor: pointer;
+      z-index: 10;
+    }
+
+    .fab-cart.active { background: var(--red); border-color: #fca5a5; color: #fff; animation: micPulse 1.4s infinite; }
+
+    @keyframes micPulse {
+      0% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.55); }
+      70% { box-shadow: 0 0 0 10px rgba(220, 38, 38, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0); }
+    }
+
+    .fab-blue {
+      position: absolute;
+      bottom: 24px;
+      right: 16px;
+      background: var(--blue);
+      color: #fff;
+      border: none;
+      border-radius: 999px;
+      padding: 14px 26px;
+      font-size: 17px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      box-shadow: var(--shadow);
+      cursor: pointer;
+      z-index: 10;
+    }
+
+    .create-body { padding: 24px 18px; display: flex; flex-direction: column; gap: 14px; }
+    .input-wrap { position: relative; display: flex; align-items: center; margin-bottom: 4px; }
+    .name-input { width: 100%; padding: 14px 16px 14px 44px; border: 2px solid var(--orange); border-radius: 12px; font-size: 19px; font-weight: 600; outline: none; background: var(--surface); color: var(--text); }
+    .clear-input { position: absolute; left: 10px; border: none; background: #e5e7eb; color: #4b5563; width: 24px; height: 24px; border-radius: 50%; font-size: 15px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+    .btn-full-orange { width: 100%; padding: 14px; border: none; border-radius: 999px; background: var(--orange); color: #fff; font-size: 18px; font-weight: 700; cursor: pointer; }
+    .btn-full-blue { width: 100%; padding: 14px; border: none; border-radius: 999px; background: var(--blue); color: #fff; font-size: 17px; font-weight: 700; cursor: pointer; margin-top: 10px; text-decoration: none; display: block; text-align: center; }
+
+    .items-body { flex: 1; overflow-y: auto; padding: 8px 16px 100px; }
+    .detail-empty { height: 65%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; color: var(--muted); gap: 8px; }
+    .detail-empty h3 { margin: 0; font-size: 20px; color: var(--text); }
+    .item-row { display: flex; align-items: center; justify-content: space-between; padding: 12px 8px; border-bottom: 1px solid rgba(0, 0, 0, 0.06); gap: 10px; }
+    .item-row.test-checked { background: #fee2e2; border-radius: 10px; padding: 12px 10px; margin-bottom: 4px; }
+    .item-left { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; cursor: pointer; }
+    .checkbox { width: 22px; height: 22px; border-radius: 6px; border: 2px solid var(--blue); background: rgba(255, 255, 255, 0.75); display: flex; align-items: center; justify-content: center; color: #fff; font-size: 14px; flex-shrink: 0; }
+    .checkbox.checked { background: var(--green); border-color: var(--green); }
+    .checkbox.test-checked { background: var(--red); border-color: var(--red); }
+    .item-thumb { width: 42px; height: 42px; border-radius: 0; object-fit: contain; border: none; background: transparent; flex-shrink: 0; }
+    .item-text-wrap { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+    .item-name-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .item-name { font-size: 17px; font-weight: 500; }
+    .item-name.checked { text-decoration: line-through; color: var(--muted); }
+    .item-name.test-checked { color: #b91c1c; font-weight: 700; }
+    .item-qty-pill { font-size: 12px; font-weight: 700; color: var(--blue-dark); background: #eff6ff; padding: 2px 7px; border-radius: 999px; }
+    .item-note-sub { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+    .delete-mini-btn { border: 1px solid #fecaca; background: #fef2f2; color: var(--red); font-size: 12px; font-weight: 700; padding: 5px 9px; border-radius: 8px; cursor: pointer; flex-shrink: 0; line-height: 1; }
+
+    .catalog-header { background: var(--blue); padding: 12px 12px 10px; color: #fff; flex-shrink: 0; }
+    .search-row { display: flex; align-items: center; gap: 8px; }
+    .search-box { flex: 1; background: #fff; border-radius: 10px; padding: 8px 12px; display: flex; align-items: center; gap: 8px; }
+    .search-box input { border: none; outline: none; width: 100%; font-size: 16px; color: var(--text); background: transparent; }
+    .mic-btn { width: 42px; height: 42px; border: none; background: #fff; color: var(--blue); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 20px; cursor: pointer; flex-shrink: 0; }
+    .mic-btn.listening { background: var(--red); color: #fff; animation: micPulse 1.4s infinite; }
+    .mic-status-bar { padding: 7px 14px; background: #f8fafc; border-bottom: 1px solid var(--border); font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .mic-status-bar.active { background: #fef2f2; color: #b91c1c; font-weight: 600; }
+    .mic-dot { width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; flex-shrink: 0; }
+    .mic-status-bar.active .mic-dot { background: var(--red); }
+    .catalog-list { flex: 1; overflow-y: auto; padding: 6px 14px 96px; }
+    .catalog-row { display: flex; align-items: center; justify-content: space-between; padding: 13px 4px; border-bottom: 1px solid #f0f2f5; }
+    .catalog-info { display: flex; align-items: center; gap: 12px; flex: 1; }
+    .add-circle { width: 28px; height: 28px; border-radius: 50%; border: none; background: var(--blue); color: #fff; font-size: 20px; line-height: 1; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
+    .added-label { color: var(--green); font-size: 13px; font-weight: 700; margin-right: 8px; }
+
+    .trash-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin-bottom: 12px; }
+    .trash-top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14px; }
+    .trash-actions { display: flex; gap: 20px; }
+    .text-btn { border: none; background: transparent; font-size: 15px; font-weight: 700; cursor: pointer; padding: 4px 0; }
+    .text-btn.restore { color: var(--green); }
+    .text-btn.delete { color: var(--red); }
+
+    .modal-backdrop { position: absolute; inset: 0; background: var(--surface); z-index: 70; display: none; flex-direction: column; }
+    .modal-backdrop.open { display: flex; }
+    .bank-body { flex: 1; display: flex; flex-direction: column; padding: 16px; gap: 12px; }
+    .bank-hint { font-size: 14px; color: var(--muted); line-height: 1.5; margin: 0; }
+    .bank-textarea { flex: 1; width: 100%; border: 2px solid var(--border); border-radius: 14px; padding: 14px; font-size: 17px; line-height: 1.65; outline: none; resize: none; color: var(--text); background: var(--bg); }
+
+    .sync-hourglass {
+      position: absolute;
+      bottom: 92px;
+      left: 50%;
+      transform: translateX(-50%) translateY(8px);
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.94);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 78;
+    }
+
+    .sync-hourglass.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* Floating Image Lightbox Modal */
+    .image-lightbox {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.85);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 3000;
+      padding: 20px;
+      backdrop-filter: blur(4px);
+    }
+
+    .image-lightbox.open { display: flex; }
+
+    .image-lightbox-inner {
+      position: relative;
+      max-width: 92vw;
+      max-height: 85dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .image-lightbox-img {
+      max-width: 100%;
+      max-height: 85dvh;
+      object-fit: contain;
+      border: none;
+      background: transparent;
+      border-radius: 12px;
+    }
+
+    .image-lightbox-close {
+      position: fixed;
+      top: 18px;
+      left: 18px;
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      border: none;
+      background: rgba(255, 255, 255, 0.92);
+      color: #0f172a;
+      font-size: 20px;
+      font-weight: 800;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+    }
+
+    .snackbar {
+      position: absolute;
+      bottom: 84px;
+      left: 16px;
+      right: 16px;
+      background: #1f2937;
+      color: #fff;
+      padding: 14px 16px;
+      border-radius: 12px;
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 80;
+      font-size: 15px;
+    }
+
+    .snackbar.show { display: flex; }
+    .snackbar button { border: none; background: transparent; color: #60a5fa; font-size: 15px; font-weight: 700; cursor: pointer; }
+    .settings-note { padding: 20px 16px; color: var(--muted); font-size: 15px; line-height: 1.6; display: flex; flex-direction: column; gap: 10px; }
+
+    /* ======================================================
+       CALENDAR SCREEN (תורים, בדיקות / אירועים)
+       ====================================================== */
+    #screen-calendar { background: var(--cal-bg); }
+
+    .cal-header {
+      background: rgba(255, 255, 255, 0.96);
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--cal-border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-shrink: 0;
+      gap: 8px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+      z-index: 10;
+    }
+
+    .cal-header-icon-btn {
+      width: 42px;
+      height: 42px;
+      border: 1px solid var(--cal-border);
+      background: var(--cal-surface-elevated);
+      color: #0f172a;
+      border-radius: 12px;
+      font-size: 1.35rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .cal-header-icon-btn:active {
+      transform: scale(0.94);
+      background: var(--cal-primary-soft);
+      border-color: var(--cal-primary);
+    }
+
+    .cal-header-title {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      min-width: 0;
+    }
+
+    .cal-header-title h1 {
+      font-size: 0.98rem;
+      font-weight: 800;
+      color: #0f172a;
+      line-height: 1.25;
+      margin: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+
+    .cal-header-title span {
+      font-size: 0.78rem;
+      color: var(--cal-primary);
+      font-weight: 700;
+      line-height: 1.25;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+
+    .cal-main { flex: 1; display: flex; flex-direction: column; overflow: hidden; position: relative; padding: 6px 8px 0; }
+
+    .cal-weekdays-header {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      background: #ffffff;
+      border: 1px solid var(--cal-border);
+      border-radius: 12px 12px 0 0;
+      padding: 7px 0;
+      text-align: center;
+      font-size: 0.8rem;
+      font-weight: 800;
+      color: #64748b;
+      flex-shrink: 0;
+    }
+
+    .cal-month-grid {
+      flex: 1;
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      grid-auto-rows: minmax(76px, 1fr);
+      background: var(--cal-border);
+      border-left: 1px solid var(--cal-border);
+      border-right: 1px solid var(--cal-border);
+      border-bottom: 1px solid var(--cal-border);
+      border-radius: 0 0 12px 12px;
+      gap: 1px;
+      overflow-y: auto;
+    }
+
+    .cal-day-cell { background: #ffffff; padding: 4px; display: flex; flex-direction: column; justify-content: flex-start; cursor: pointer; min-height: 0; overflow: hidden; gap: 2px; }
+    .cal-day-cell.other-month { background: #f8fafc; opacity: 0.52; }
+    .cal-day-cell.shabbat { background: var(--cal-shabbat-bg); }
+    .cal-day-cell.today { background: var(--cal-today-bg); box-shadow: inset 0 0 0 2px var(--cal-today-border); }
+
+    .cal-dates-row { display: flex; justify-content: space-between; align-items: flex-start; width: 100%; }
+    .cal-greg-date { font-size: 0.92rem; font-weight: 800; line-height: 1.1; color: #0f172a; }
+    .cal-day-cell.today .cal-greg-date { background: var(--cal-primary); color: #fff; width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.82rem; }
+    .cal-heb-date { font-size: 0.7rem; color: #64748b; font-weight: 600; line-height: 1.15; }
+
+    .cal-parasha-tag {
+      font-size: 0.65rem;
+      font-weight: 700;
+      line-height: 1.15;
+      color: var(--cal-parasha-color);
+      background: rgba(14, 165, 233, 0.14);
+      border: 1px solid rgba(14, 165, 233, 0.22);
+      border-radius: 6px;
+      padding: 2px;
+      margin-top: 1px;
+      text-align: center;
+      word-break: break-word;
+    }
+
+    .cal-event-preview-pill {
+      font-size: 0.65rem;
+      font-weight: 700;
+      background: linear-gradient(135deg, var(--cal-primary), var(--cal-accent));
+      color: white;
+      padding: 2px 5px;
+      border-radius: 6px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      width: 100%;
+      margin-top: auto;
+    }
+
+    .cal-week-list { flex: 1; display: flex; flex-direction: column; overflow-y: auto; padding: 4px 2px 8px; gap: 8px; }
+    .cal-week-row { background: #ffffff; border: 1px solid var(--cal-border); border-radius: 14px; padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; cursor: pointer; }
+    .cal-week-row.shabbat { background: var(--cal-shabbat-bg); }
+    .cal-week-row.today { border: 2px solid var(--cal-primary); background: var(--cal-today-bg); }
+    .cal-week-parasha-badge { display: inline-block; margin-top: 5px; font-size: 0.8rem; font-weight: 700; color: var(--cal-parasha-color); background: rgba(14, 165, 233, 0.14); padding: 3px 9px; border-radius: 8px; }
+
+    .cal-year-grid { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 4px 2px 8px; overflow-y: auto; }
+    .cal-mini-month { background: #ffffff; border: 1px solid var(--cal-border); border-radius: 12px; padding: 7px; cursor: pointer; }
+    .cal-mini-month.current-m { border: 2px solid var(--cal-primary); background: var(--cal-today-bg); }
+    .cal-mini-month-title { font-size: 0.8rem; font-weight: 800; text-align: center; margin-bottom: 5px; color: var(--cal-primary); }
+    .cal-mini-days { display: grid; grid-template-columns: repeat(7, 1fr); font-size: 0.56rem; text-align: center; gap: 1px; font-weight: 600; }
+    .cal-mini-day.today-mini { background: var(--cal-primary); color: #fff; border-radius: 50%; }
+
+    .cal-footer {
+      background: rgba(255, 255, 255, 0.96);
+      border-top: 1px solid var(--cal-border);
+      padding: 8px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-shrink: 0;
+    }
+
+    .cal-nav-arrow { width: 46px; height: 46px; border-radius: 14px; border: 1px solid var(--cal-border); background: var(--cal-surface-elevated); color: #0f172a; font-size: 1.35rem; display: flex; align-items: center; justify-content: center; cursor: pointer; font-weight: bold; }
+    .cal-today-btn { padding: 10px 22px; border-radius: 14px; border: 1px solid rgba(37, 99, 235, 0.25); background: var(--cal-primary-soft); color: var(--cal-primary); font-weight: 800; font-size: 0.9rem; cursor: pointer; }
+
+    /* Side Drawers for Calendar */
+    .cal-side-drawer-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45); backdrop-filter: blur(3px); z-index: 1280; opacity: 0; pointer-events: none; transition: opacity 0.26s ease; }
+    .cal-side-drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+
+    .cal-right-drawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: 60vw;
+      max-width: 290px;
+      min-width: 220px;
+      background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+      border-left: 1px solid var(--cal-border);
+      box-shadow: -12px 0 35px rgba(15, 23, 42, 0.2);
+      z-index: 1290;
+      transform: translateX(105%);
+      transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+      display: flex;
+      flex-direction: column;
+      padding: 18px 14px;
+      gap: 12px;
+    }
+
+    .cal-right-drawer.open { transform: translateX(0); }
+
+    .cal-view-slider-panel {
+      position: fixed;
+      top: 0;
+      left: 0;
+      bottom: 0;
+      width: 54vw;
+      max-width: 260px;
+      min-width: 195px;
+      background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+      border-right: 1px solid var(--cal-border);
+      box-shadow: 12px 0 35px rgba(15, 23, 42, 0.2);
+      z-index: 1320;
+      transform: translateX(-105%);
+      transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+      display: flex;
+      flex-direction: column;
+      padding: 18px 14px;
+      gap: 12px;
+    }
+
+    .cal-view-slider-panel.open { transform: translateX(0); }
+
+    .cal-drawer-header { display: flex; justify-content: space-between; align-items: center; padding-bottom: 10px; border-bottom: 1px solid var(--cal-border); }
+    .cal-drawer-header h3 { font-size: 1.02rem; font-weight: 800; color: #0f172a; margin: 0; }
+    .cal-drawer-close-x { width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--cal-border); background: var(--cal-surface-elevated); color: #0f172a; font-size: 1rem; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+
+    .cal-drawer-action-btn, .cal-view-slider-option {
+      width: 100%;
+      padding: 14px 12px;
+      border-radius: 14px;
+      border: 1px solid var(--cal-border);
+      background: #ffffff;
+      color: #0f172a;
+      font-size: 0.98rem;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      cursor: pointer;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
+      text-align: right;
+    }
+
+    .cal-view-slider-option.active {
+      background: linear-gradient(135deg, var(--cal-primary), var(--cal-accent));
+      color: #fff;
+      border-color: transparent;
+      box-shadow: 0 4px 14px rgba(37, 99, 235, 0.3);
+    }
+
+    /* Calendar Modals */
+    .cal-modal-overlay { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.56); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 1000; backdrop-filter: blur(4px); }
+    .cal-modal-overlay.open { display: flex; }
+    #calNewEventModal { align-items: flex-start; padding-top: 20px; z-index: 1100; }
+
+    .cal-modal-box { background: #ffffff; width: 100%; max-width: 440px; max-height: 88dvh; border-radius: 22px; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 20px 45px rgba(15, 23, 42, 0.22); border: 1px solid var(--cal-border); }
+    .cal-modal-header { padding: 14px 16px; border-bottom: 1px solid var(--cal-border); display: flex; justify-content: space-between; align-items: center; background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%); gap: 10px; }
+    .cal-modal-date-info h2 { font-size: 1.06rem; font-weight: 800; color: #0f172a; margin: 0; }
+    .cal-modal-date-info span { font-size: 0.84rem; color: var(--cal-primary); font-weight: 700; display: block; margin-top: 2px; }
+    .cal-modal-parasha-sub { font-size: 0.82rem; color: var(--cal-parasha-color); font-weight: 700; margin-top: 2px; }
+    .cal-new-event-btn { background: linear-gradient(135deg, var(--cal-primary), var(--cal-primary-dark)); color: #fff; border: none; padding: 9px 15px; border-radius: 12px; font-size: 0.86rem; font-weight: 700; cursor: pointer; flex-shrink: 0; }
+    .cal-modal-body { padding: 14px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+
+    .cal-event-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 11px 12px;
+      background: var(--cal-primary-soft);
+      border: 1px solid #bfdbfe;
+      border-radius: 14px;
+      gap: 10px;
+    }
+
+    .cal-event-row.is-done { opacity: 0.72; }
+    .cal-task-checkbox { width: 24px; height: 24px; accent-color: var(--cal-success); cursor: pointer; flex-shrink: 0; }
+
+    .cal-event-content {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .cal-event-link-text {
+      color: var(--cal-primary-dark);
+      font-weight: 800;
+      font-size: 0.96rem;
+      word-break: break-word;
+      line-height: 1.25;
+      text-decoration: underline;
+    }
+
+    .cal-event-link-text.done-text {
+      text-decoration: line-through;
+      color: #64748b !important;
+    }
+
+    .cal-event-meta-small {
+      font-size: 0.78rem;
+      color: #475569;
+      font-weight: 600;
+      line-height: 1.25;
+      word-break: break-word;
+    }
+
+    .cal-event-attachment-preview {
+      margin-top: 4px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .cal-event-attachment-img {
+      width: 54px;
+      height: 54px;
+      border-radius: 0;
+      object-fit: contain;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+    }
+
+    .cal-event-inline-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .cal-timer-event-btn, .cal-move-next-day-btn, .cal-delete-event-btn {
+      background: #fff;
+      border-radius: 10px;
+      font-size: 0.98rem;
+      width: 36px;
+      height: 36px;
+      padding: 0;
+      cursor: pointer;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+    }
+
+    .cal-timer-event-btn { border: 1px solid #bfdbfe; color: var(--cal-primary); }
+    .cal-timer-event-btn.has-active-timer { background: #fef3c7; border-color: #f59e0b; }
+    .cal-delete-event-btn { border: 1px solid #fecaca; color: var(--cal-danger); }
+    .cal-move-next-day-btn {
+      border: 1px solid #bfdbfe;
+      color: var(--cal-primary);
+      font-weight: 900;
+      font-size: 1.05rem;
+    }
+
+    .cal-empty-state { text-align: center; color: #64748b; padding: 24px 8px; font-size: 0.9rem; line-height: 1.5; }
+
+    .cal-time-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 12px;
+      border-radius: 12px;
+      background: var(--cal-surface-elevated);
+      border: 1px solid var(--cal-border);
+    }
+
+    .cal-time-label {
+      font-size: 0.96rem;
+      font-weight: 800;
+      color: #0f172a;
+      white-space: nowrap;
+    }
+
+    .cal-wheel-picker {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      direction: ltr;
+    }
+
+    .cal-wheel-select {
+      height: 44px;
+      padding: 0 8px;
+      border-radius: 10px;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #0f172a;
+      font-size: 1rem;
+      font-weight: 800;
+      outline: none;
+      cursor: pointer;
+    }
+
+    .cal-attach-row {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--cal-border);
+      background: var(--cal-surface-elevated);
+      color: #0f172a;
+      font-size: 0.96rem;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      cursor: pointer;
+    }
+
+    .cal-attach-row:active {
+      background: var(--cal-primary-soft);
+      border-color: var(--cal-primary);
+    }
+
+    .cal-attach-preview {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 6px 4px;
+      border-radius: 12px;
+      background: transparent;
+      border: none;
+    }
+
+    .cal-attach-preview.show { display: flex; }
+
+    .cal-attach-thumb {
+      width: 56px;
+      height: 56px;
+      border-radius: 0;
+      object-fit: contain;
+      border: none;
+      background: transparent;
+      display: none;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+
+    .cal-attach-thumb.show { display: block; }
+
+    .cal-text-input { width: 100%; padding: 11px 13px; border: 1px solid var(--cal-border); border-radius: 12px; font-size: 1rem; outline: none; background: var(--cal-surface-elevated); }
+    .cal-text-input:focus { border-color: var(--cal-primary); background: #fff; }
+    .cal-save-btn { width: 100%; padding: 12px; background: linear-gradient(135deg, var(--cal-success), var(--cal-success-dark)); color: #fff; border: none; border-radius: 12px; font-size: 1rem; font-weight: 800; cursor: pointer; }
+    .cal-action-card-btn { width: 100%; padding: 13px; border-radius: 13px; border: 1px solid var(--cal-border); background: var(--cal-surface-elevated); color: #0f172a; font-size: 0.95rem; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; }
+    .cal-action-card-btn.primary { background: linear-gradient(135deg, var(--cal-primary), var(--cal-primary-dark)); color: #fff; border: none; }
+    .cal-close-modal-footer { padding: 10px 16px; border-top: 1px solid var(--cal-border); text-align: center; background: #ffffff; }
+    .cal-close-btn { background: var(--cal-surface-elevated); border: 1px solid var(--cal-border); color: #0f172a; padding: 9px 24px; border-radius: 12px; font-weight: 700; cursor: pointer; width: 100%; font-size: 0.92rem; }
+
+    .cal-timer-options-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .cal-timer-option-btn { padding: 13px 10px; border-radius: 14px; border: 1px solid var(--cal-border); background: var(--cal-surface-elevated); color: #0f172a; font-size: 0.96rem; font-weight: 800; cursor: pointer; }
+    .cal-timer-option-btn.selected { background: var(--cal-primary-soft); border: 2px solid var(--cal-primary); color: var(--cal-primary-dark); }
+    .cal-timer-option-btn.full-span { grid-column: 1 / -1; }
+
+    .cal-task-timer-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.5); z-index: 1550; opacity: 0; pointer-events: none; transition: opacity 0.28s ease; }
+    .cal-task-timer-backdrop.open { opacity: 1; pointer-events: auto; }
+    .cal-task-timer-slider { position: fixed; top: 0; left: 0; right: 0; height: 34dvh; min-height: 230px; max-height: 330px; background: linear-gradient(180deg, #ffffff 0%, #fef2f2 100%); border-bottom: 4px solid var(--cal-danger); border-radius: 0 0 28px 28px; box-shadow: 0 20px 50px rgba(220, 38, 38, 0.28); z-index: 1560; transform: translateY(-108%); transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1); display: flex; flex-direction: column; justify-content: space-between; align-items: center; padding: 20px 20px 18px; text-align: center; }
+    .cal-task-timer-slider.open { transform: translateY(0); }
+    .cal-task-timer-heading { font-size: 1.05rem; font-weight: 800; color: #0f172a; }
+    .cal-task-timer-red-title { font-size: 1.65rem; font-weight: 900; color: #dc2626; margin: 6px 0; }
+    .cal-task-timer-actions { width: 100%; max-width: 380px; display: flex; gap: 10px; }
+    .cal-timer-done-btn { flex: 1; padding: 13px 14px; border-radius: 14px; border: none; background: linear-gradient(135deg, var(--cal-success), var(--cal-success-dark)); color: #fff; font-size: 1rem; font-weight: 800; cursor: pointer; }
+    .cal-timer-later-btn { flex: 1; padding: 13px 14px; border-radius: 14px; border: 1px solid #fecaca; background: #fff; color: #b91c1c; font-size: 1rem; font-weight: 800; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div class="app">
+
+    <!-- ===== HOME SCREEN ===== -->
+    <section id="screen-home" class="screen active">
+      <header class="header">
+        <div class="header-title-wrap">
+          <h1 class="header-title">רשימות</h1>
+          <span class="sync-dot" id="syncDotHome" title="סטטוס סנכרון מול הדרייב"></span>
+        </div>
+        <div class="header-actions">
+          <button class="icon-btn" id="btn-menu" aria-label="תפריט">⋮</button>
+        </div>
+      </header>
+
+      <div class="test-banner" id="testBannerHome">
+        מצב בדיקה פעיל (עגלת קניות) — היכנס לרשימה ואמור שמות מוצרים מהבנק לסימון ב-V אדום.
+      </div>
+
+      <div id="home-body" class="home-body"></div>
+
+      <button class="fab-orange" id="btn-new-list">
+        <span>+</span>
+        <span>רשימה חדשה</span>
+      </button>
+
+      <!-- Dropdown Menu -->
+      <div class="menu-backdrop" id="menu-backdrop"></div>
+      <div class="dropdown-menu" id="dropdown-menu">
+        <button class="menu-item" id="menu-bank"><span class="menu-item-right">📚 <span>בנק מוצרים</span></span></button>
+        <button class="menu-item" id="menu-backup"><span class="menu-item-right">💾 <span>גיבוי</span></span></button>
+        <button class="menu-item" id="menu-restore"><span class="menu-item-right">🔁 <span>שחזור</span></span></button>
+        <button class="menu-item" id="menu-trash"><span class="menu-item-right">🗑️ <span>אשפה</span></span></button>
+        <button class="menu-item" id="menu-sound"><span class="menu-item-right">🔊 <span>צליל</span></span><span class="menu-item-state on" id="menu-sound-state">פעיל</span></button>
+      </div>
+
+      <!-- List Actions Bottom Sheet -->
+      <div class="sheet-backdrop" id="sheet-backdrop"></div>
+      <div class="bottom-sheet" id="list-bottom-sheet">
+        <div class="sheet-handle"></div>
+        <div class="sheet-group">
+          <button class="sheet-item" id="sheet-rename"><span class="sheet-item-right"><span>✏️</span><span>שנה שם</span></span></button>
+          <button class="sheet-item" id="sheet-share"><span class="sheet-item-right"><span>👤</span><span>שתף</span></span></button>
+          <button class="sheet-item" id="sheet-note"><span class="sheet-item-right"><span>📝</span><span>הוסף הערה</span></span></button>
+          <button class="sheet-item" id="sheet-color"><span class="sheet-item-right"><span>🎨</span><span>צבע</span></span><span style="color:#9ca3af;">‹</span></button>
+          <div class="color-picker-panel" id="color-picker-panel">
+            <div class="color-swatches" id="color-swatches"></div>
+          </div>
+        </div>
+        <div class="sheet-group">
+          <button class="sheet-item sheet-item-danger" id="sheet-delete"><span class="sheet-item-right"><span>🗑️</span><span>מחק</span></span></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== CREATE LIST SCREEN ===== -->
+    <section id="screen-create" class="screen">
+      <header class="header">
+        <button class="icon-btn" data-back="screen-home">→</button>
+        <h2 class="header-title" style="font-size:20px;">רשימה חדשה</h2>
+        <div style="width:40px;"></div>
+      </header>
+
+      <div class="create-body">
+        <div class="input-wrap">
+          <input type="text" id="new-list-name" class="name-input" placeholder="שם הרשימה" />
+          <button class="clear-input" id="btn-clear-name">×</button>
+        </div>
+
+        <button class="btn-full-orange" id="btn-create-confirm">קניות</button>
+        <button class="btn-full-orange" id="btn-create-regular">סידורים</button>
+        <button class="btn-full-orange" id="btn-create-appointments">תורים, בדיקות</button>
+        <button class="btn-full-orange" id="btn-create-events">אירועים</button>
+      </div>
+    </section>
+
+    <!-- ===== LIST DETAIL SCREEN ===== -->
+    <section id="screen-detail" class="screen">
+      <header class="header" id="detail-header">
+        <div class="header-title-wrap">
+          <button class="icon-btn" data-back="screen-home">→</button>
+          <h2 class="header-title" id="detail-title" style="font-size:20px;"></h2>
+          <span class="sync-dot" id="syncDotDetail" title="סטטוס סנכרון מול הדרייב"></span>
+        </div>
+        <div class="header-actions"></div>
+      </header>
+
+      <div class="test-banner" id="testBannerDetail">מצב בדיקה פעיל — אמור שם מוצר מבנק המוצרים לסימון ב-V אדום.</div>
+      <div id="items-body" class="items-body"></div>
+
+      <button class="fab-blue" id="btn-open-catalog"><span>+</span><span>הוסף</span></button>
+      <button class="fab-cart" id="btn-cart-test-detail" title="מצב בדיקה קולית (T)" aria-label="מצב בדיקה קולית">🛒</button>
+
+      <!-- Product Edit Bottom Sheet Slider -->
+      <div class="sheet-backdrop" id="item-sheet-backdrop"></div>
+      <div class="bottom-sheet" id="item-bottom-sheet" aria-label="עריכת מוצר">
+        <div class="sheet-handle"></div>
+        <div class="item-sheet-top">
+          <button type="button" class="item-sheet-action-btn save" id="btn-item-save">שמור</button>
+          <button type="button" class="item-sheet-action-btn cancel" id="btn-item-cancel">ביטול</button>
+        </div>
+        <div class="item-sheet-card">
+          <div class="item-sheet-title-row">
+            <div class="item-sheet-name" id="item-sheet-name">מוצר</div>
+            <img id="item-sheet-header-thumb" class="item-sheet-thumb" alt="" />
+          </div>
+        </div>
+        <div class="qty-row">
+          <button type="button" class="qty-btn plus" id="btn-qty-plus" aria-label="הוסף יחידה">+</button>
+          <button type="button" class="qty-btn minus" id="btn-qty-minus" aria-label="הורד יחידה">−</button>
+          <div class="qty-box"><span>יחידה</span><span id="item-qty-val">1</span></div>
+          <div class="qty-box" style="max-width:96px;color:var(--muted);">כמות</div>
+        </div>
+        <div class="item-sheet-card">
+          <input type="text" id="item-note-input" class="note-input" placeholder="הערה לדוגמה: תאריך תפוגה" />
+        </div>
+        <div class="photo-preview-wrap" id="photo-preview-wrap">
+          <img id="photo-preview-img" class="photo-preview-img" alt="תצוגת מוצר" />
+          <div style="flex:1;"></div>
+          <button type="button" class="text-btn delete" id="btn-remove-photo">הסר</button>
+        </div>
+        <div class="photo-actions-row">
+          <button type="button" class="photo-pick-btn" id="btn-pick-photo">📷 הוסף תמונה</button>
+        </div>
+        <button type="button" class="done-sheet-btn" id="btn-item-done">✓ בוצע</button>
+      </div>
+    </section>
+
+    <!-- ===== CALENDAR SCREEN (תורים, בדיקות / אירועים) ===== -->
+    <section id="screen-calendar" class="screen">
+      <header class="cal-header">
+        <button class="cal-header-icon-btn" type="button" aria-label="חזרה לרשימות" onclick="showScreen('screen-home')">→</button>
+
+        <div class="cal-header-title">
+          <h1 id="calMainTitle">טוען...</h1>
+          <span id="calSubTitle"></span>
+        </div>
+
+        <button class="cal-header-icon-btn" type="button" aria-label="תפריט" onclick="calOpenRightDrawer()">⚙️</button>
+      </header>
+
+      <main class="cal-main" id="calContainer"></main>
+
+      <footer class="cal-footer">
+        <button class="cal-nav-arrow" id="calPrevBtn" aria-label="הקודם">&#8594;</button>
+        <button class="cal-today-btn" onclick="calGoToToday()">היום</button>
+        <button class="cal-nav-arrow" id="calNextBtn" aria-label="הבא">&#8592;</button>
+      </footer>
+    </section>
+
+    <!-- ===== ADD ITEM / CATALOG SCREEN ===== -->
+    <section id="screen-catalog" class="screen">
+      <div class="catalog-header">
+        <div class="search-row">
+          <button class="icon-btn" style="color:#fff;" id="btn-catalog-back">→</button>
+          <div class="search-box">
+            <input type="text" id="catalog-search" placeholder="הוסף פריט חדש" />
+            <button id="btn-add-custom-item" style="border:none;background:none;color:var(--blue);font-weight:800;font-size:20px;cursor:pointer;">+</button>
+          </div>
+          <button class="mic-btn" id="btn-mic" title="הכתבה קולית" aria-label="מיקרופון">🎤</button>
+        </div>
+      </div>
+
+      <div class="mic-status-bar" id="micStatus">
+        <span class="mic-dot"></span>
+        <span id="micStatusText">מיקרופון בהמתנה — לחץ על המיקרופון להפעלה</span>
+      </div>
+
+      <div id="catalog-list" class="catalog-list"></div>
+
+      <button class="fab-blue" id="btn-catalog-done"><span>✓</span><span>בוצע</span></button>
+    </section>
+
+    <!-- ===== TRASH SCREEN ===== -->
+    <section id="screen-trash" class="screen">
+      <header class="header">
+        <div class="header-title-wrap">
+          <button class="icon-btn" data-back="screen-home">→</button>
+          <h2 class="header-title" style="font-size:22px;">אשפה</h2>
+        </div>
+        <div style="width:40px;"></div>
+      </header>
+      <div id="trash-body" class="home-body"></div>
+    </section>
+
+    <!-- ===== SETTINGS SCREEN ===== -->
+    <section id="screen-settings" class="screen">
+      <header class="header">
+        <div class="header-title-wrap">
+          <button class="icon-btn" data-back="screen-home">→</button>
+          <h2 class="header-title" style="font-size:22px;">הגדרות</h2>
+        </div>
+        <div style="width:40px;"></div>
+      </header>
+      <div class="settings-note">
+        <p style="margin:0;"><strong>סנכרון מול דרייב:</strong> כל שינוי נשמר מקומית ומסונכרן אוטומטית ל-Apps Script.</p>
+        <button class="btn-full-blue" id="btn-settings-sync">🔄 סנכרן וסנכרן-משיכה מהדרייב עכשיו</button>
+        <a class="btn-full-blue" id="driveLinkSettings" target="_blank" rel="noopener">📁 פתח תיקיית דרייב</a>
+        <button class="btn-full-blue" id="btn-settings-backup">💾 גבה ושמור קובץ גיבוי עכשיו</button>
+        <button class="btn-full-orange" style="background:var(--orange);" id="btn-settings-bank">📚 ערוך בנק מוצרים</button>
+        <button class="btn-full-orange" style="background:var(--red);" id="btn-reset-all">מחק את כל הנתונים</button>
+      </div>
+    </section>
+
+    <!-- ===== FULLSCREEN PRODUCT BANK MODAL ===== -->
+    <div id="bankModal" class="modal-backdrop">
+      <header class="header" style="border-bottom:1px solid var(--border);">
+        <div class="header-title-wrap">
+          <button class="icon-btn" id="btn-close-bank">→</button>
+          <h2 class="header-title" style="font-size:20px;">בנק מוצרים</h2>
+        </div>
+        <div style="width:40px;"></div>
+      </header>
+      <div class="bank-body">
+        <p class="bank-hint">הזן את המוצרים הקבועים שלך מופרדים בפסיק או בשורה חדשה.</p>
+        <textarea id="bankTextarea" class="bank-textarea" placeholder="חלב, לחם, ביצים, חמאה, גבינה..."></textarea>
+        <button class="btn-full-orange" id="btn-save-bank">שמור בנק מוצרים</button>
+      </div>
+    </div>
+
+    <input type="file" id="restoreInput" accept=".json,application/json" style="display:none" />
+    <input type="file" id="itemPhotoInput" accept="image/*" style="display:none" />
+    <input type="file" id="calAttachmentInput" accept="image/*,application/pdf,.doc,.docx,.txt" style="display:none" />
+
+    <div id="syncHourglass" class="sync-hourglass" aria-hidden="true">⏳</div>
+
+    <div id="snackbar" class="snackbar">
+      <span id="snackbar-text">רשימה הוסרה</span>
+      <button id="snackbar-undo">בטל</button>
+    </div>
+
+  </div>
+
+  <!-- ===== FLOATING IMAGE LIGHTBOX ===== -->
+  <div id="imageLightbox" class="image-lightbox" onclick="closeImageLightbox(event)">
+    <button type="button" class="image-lightbox-close" onclick="closeImageLightbox()" aria-label="סגור תמונה">✕</button>
+    <div class="image-lightbox-inner">
+      <img id="imageLightboxImg" class="image-lightbox-img" alt="תצוגה מוגדלת" />
+    </div>
+  </div>
+
+  <!-- ===== CALENDAR SIDE DRAWERS & MODALS ===== -->
+  <div class="cal-side-drawer-backdrop" id="calSideDrawerBackdrop" onclick="calCloseSideDrawers()"></div>
+
+  <aside class="cal-right-drawer" id="calRightDrawer" aria-label="תפריט">
+    <div class="cal-drawer-header">
+      <h3>תפריט</h3>
+      <button class="cal-drawer-close-x" type="button" onclick="calCloseSideDrawers()">✕</button>
+    </div>
+    <button class="cal-drawer-action-btn" type="button" onclick="calOpenViewSlider()">
+      <span>📅</span>
+      <span>תצוגת לוח</span>
+    </button>
+    <button class="cal-drawer-action-btn" type="button" onclick="calCloseSideDrawers(); calOpenBackupModal();">
+      <span>💾</span>
+      <span>גיבוי</span>
+    </button>
+  </aside>
+
+  <aside class="cal-view-slider-panel" id="calViewSliderPanel" aria-label="תצוגת לוח">
+    <div class="cal-drawer-header">
+      <h3>תצוגת לוח</h3>
+      <button class="cal-drawer-close-x" type="button" onclick="calCloseViewSliderOnly()">✕</button>
+    </div>
+    <button class="cal-view-slider-option" data-cal-view="week" type="button" onclick="calSelectViewFromSlider('week')">שבועי</button>
+    <button class="cal-view-slider-option active" data-cal-view="month" type="button" onclick="calSelectViewFromSlider('month')">חודשי</button>
+    <button class="cal-view-slider-option" data-cal-view="year" type="button" onclick="calSelectViewFromSlider('year')">שנתי</button>
+  </aside>
+
+  <!-- Task Timer Alert Slider -->
+  <div class="cal-task-timer-backdrop" id="calTaskTimerBackdrop"></div>
+  <div class="cal-task-timer-slider" id="calTaskTimerSlider" role="dialog" aria-label="התראת טיימר">
+    <div class="cal-task-timer-heading">הגיע הזמן לבצע את המשימה</div>
+    <div class="cal-task-timer-red-title" id="calTaskTimerAlertTitle"></div>
+    <div class="cal-task-timer-actions">
+      <button class="cal-timer-done-btn" type="button" onclick="calMarkTimerTaskDone()">ביצעתי</button>
+      <button class="cal-timer-later-btn" type="button" onclick="calRemindTimerTaskLater()">יותר מאוחר</button>
+    </div>
+  </div>
+
+  <!-- Day Events Modal -->
+  <div class="cal-modal-overlay" id="calDayModal" onclick="calCloseOnOverlay(event, 'calDayModal')">
+    <div class="cal-modal-box">
+      <div class="cal-modal-header">
+        <div class="cal-modal-date-info">
+          <h2 id="calDayModalGreg"></h2>
+          <span id="calDayModalHeb"></span>
+          <div id="calDayModalParasha" class="cal-modal-parasha-sub" style="display:none;"></div>
+        </div>
+        <button class="cal-new-event-btn" onclick="calOpenNewEventModal()">+ אירוע חדש</button>
+      </div>
+      <div class="cal-modal-body" id="calDayEventsList"></div>
+      <div class="cal-close-modal-footer">
+        <button class="cal-close-btn" onclick="calCloseModal('calDayModal')">סגור</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- New Appointment / Test / Event Modal -->
+  <div class="cal-modal-overlay" id="calNewEventModal" onclick="calCloseOnOverlay(event, 'calNewEventModal')">
+    <div class="cal-modal-box">
+      <div class="cal-modal-header">
+        <div class="cal-modal-date-info">
+          <h2 id="calNewEventModalTitle">הוספת אירוע חדש</h2>
+          <span id="calNewEventDateLabel"></span>
+        </div>
+        <button class="cal-drawer-close-x" type="button" aria-label="סגור" onclick="calCloseModal('calNewEventModal')">✕</button>
+      </div>
+      <div class="cal-modal-body">
+        <input type="text" id="calEventTextInput" class="cal-text-input" placeholder="הקלד כאן את שם האירוע...">
+
+        <div class="cal-time-row">
+          <span class="cal-time-label">הוסף שעה</span>
+          <div class="cal-wheel-picker">
+            <select id="calEventHourSelect" class="cal-wheel-select" aria-label="שעה"></select>
+            <span style="font-weight:900;">:</span>
+            <select id="calEventMinuteSelect" class="cal-wheel-select" aria-label="דקות"></select>
+          </div>
+        </div>
+
+        <input type="text" id="calEventNoteInput" class="cal-text-input" placeholder="הערה">
+
+        <button type="button" class="cal-attach-row" id="calPickAttachmentBtn">
+          <span>קובץ מצורף</span>
+          <span>📎</span>
+        </button>
+
+        <div class="cal-attach-preview" id="calAttachPreview">
+          <img id="calAttachThumb" class="cal-attach-thumb" alt="תצוגה מקדימה" onclick="openImageLightbox(this.src)" />
+          <div style="flex:1;"></div>
+          <button type="button" class="text-btn delete" id="calRemoveAttachmentBtn">הסר</button>
+        </div>
+
+        <button class="cal-save-btn" onclick="calSaveNewEvent()">שמור</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Timer Selector Modal -->
+  <div class="cal-modal-overlay" id="calTaskTimerModal" style="z-index: 1600;" onclick="calCloseOnOverlay(event, 'calTaskTimerModal')">
+    <div class="cal-modal-box">
+      <div class="cal-modal-header">
+        <div class="cal-modal-date-info">
+          <h2>מתי להזכיר לך על המשימה?</h2>
+          <span id="calTaskTimerModalTaskName"></span>
+        </div>
+      </div>
+      <div class="cal-modal-body">
+        <div class="cal-timer-options-grid">
+          <button type="button" class="cal-timer-option-btn selected" data-minutes="10" onclick="calSelectTimerOption(this)">10 דקות</button>
+          <button type="button" class="cal-timer-option-btn" data-minutes="30" onclick="calSelectTimerOption(this)">חצי שעה</button>
+          <button type="button" class="cal-timer-option-btn" data-minutes="60" onclick="calSelectTimerOption(this)">שעה</button>
+          <button type="button" class="cal-timer-option-btn" data-minutes="240" onclick="calSelectTimerOption(this)">ארבע שעות</button>
+          <button type="button" class="cal-timer-option-btn full-span" data-minutes="tomorrow" onclick="calSelectTimerOption(this)">מחר</button>
+        </div>
+        <button class="cal-save-btn" type="button" onclick="calConfirmTaskTimer()">תזכיר לי</button>
+      </div>
+      <div class="cal-close-modal-footer">
+        <button class="cal-close-btn" type="button" onclick="calCloseModal('calTaskTimerModal')">ביטול</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Calendar Backup Modal -->
+  <div class="cal-modal-overlay" id="calBackupModal" onclick="calCloseOnOverlay(event, 'calBackupModal')">
+    <div class="cal-modal-box">
+      <div class="cal-modal-header">
+        <div class="cal-modal-date-info">
+          <h2>גיבוי ושחזור תורים ובדיקות</h2>
+          <span id="calBackupStatsLabel">טוען נתונים...</span>
+        </div>
+      </div>
+      <div class="cal-modal-body">
+        <button class="cal-action-card-btn primary" onclick="calShareBackupToEmail()">📧 שלח גיבוי מלא למייל</button>
+        <button class="cal-action-card-btn" onclick="calDownloadBackupFile()">📥 הורד קובץ גיבוי למכשיר</button>
+        <hr style="border:none; border-top:1px solid var(--cal-border); margin:4px 0;">
+        <label class="cal-action-card-btn" style="cursor:pointer;">
+          <span>📂 בחר קובץ גיבוי (.json) לשחזור</span>
+          <input type="file" id="calRestoreFileInput" accept=".json,application/json" style="display:none;" onchange="calRestoreFromBackup(event)">
+        </label>
+      </div>
+      <div class="cal-close-modal-footer">
+        <button class="cal-close-btn" onclick="calCloseModal('calBackupModal')">סגור</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const DRIVE_FOLDER_URL = "https://drive.google.com/drive/folders/1VOZV1STjrMool9KdWT4DaNoVEPFCuCnQ";
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycby99IfTm0LbbQsqz6IDgkiHRCC3pRiuzwOKRYtKL4whzL1XRmeKlMUTqbVoS7OTwC2r/exec";
+    const SYNC_INTERVAL_MS = 1500;
+    const STORAGE_KEY = "shared_shopping_lists_v2";
+    const LEGACY_STORAGE_KEY = "shared_shopping_note_v1";
+    const SOUND_ENABLED_KEY = "app_sound_enabled_v1";
+    const PRODUCT_PHOTOS_KEY = "product_photos_memory_v1";
+
+    const NOTE_COLORS = [
+      { id: "sky", label: "תכלת", hex: "#dff2fe" },
+      { id: "yellow", label: "צהוב בהיר", hex: "#fef9c3" },
+      { id: "pink", label: "ורוד", hex: "#fce7f3" },
+      { id: "mint", label: "ירוק בהיר", hex: "#dcfce7" },
+      { id: "white", label: "לבן", hex: "#ffffff" }
+    ];
+
+    function getColorHex(colorId) { return (NOTE_COLORS.find(c => c.id === colorId) || { hex: "#ffffff" }).hex; }
+
+    function formatGregorianDate(ts) {
+      const d = new Date(Number(ts) || Date.now());
+      if (Number.isNaN(d.getTime())) return "";
+      return `${String(d.getDate()).padStart(2,"0")}/${String(d.getMonth()+1).padStart(2,"0")}/${d.getFullYear()}`;
+    }
+
+    document.getElementById("driveLinkSettings").href = DRIVE_FOLDER_URL;
+
+    let productPhotosMap = loadProductPhotosMap();
+    let state = loadState();
+    let currentListId = state.lists[0]?.id || null;
+    let actionListId = null, editingItemIdx = null, draftItem = null, lastTrashed = null, snackbarTimer = null, hourglassTimer = null;
+    let lastServerHash = "", isSaving = false, isSyncing = false;
+    let isTestMode = false, testCheckedSet = new Set();
+    let soundEnabled = localStorage.getItem(SOUND_ENABLED_KEY) !== "0";
+    const actionAudio = new Audio("55.mp3");
+    actionAudio.preload = "auto";
+
+    function loadProductPhotosMap() {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(PRODUCT_PHOTOS_KEY) || "{}");
+        return parsed && typeof parsed === "object" ? parsed : {};
+      } catch (_) {
+        return {};
+      }
+    }
+
+    function saveProductPhotosMap() {
+      try {
+        localStorage.setItem(PRODUCT_PHOTOS_KEY, JSON.stringify(productPhotosMap));
+      } catch (_) {}
+    }
+
+    function getProductPhotoKey(name) {
+      return normalizeHebrew(name || "");
+    }
+
+    function setProductPhotoInMemory(name, photoDataUrl) {
+      const key = getProductPhotoKey(name);
+      if (!key) return;
+      if (photoDataUrl) productPhotosMap[key] = photoDataUrl;
+      else delete productPhotosMap[key];
+      saveProductPhotosMap();
+    }
+
+    function getProductPhotoFromMemory(name) {
+      const key = getProductPhotoKey(name);
+      return key ? (productPhotosMap[key] || "") : "";
+    }
+
+    function applyPhotoToAllShoppingLists(itemName, photoDataUrl) {
+      const key = getProductPhotoKey(itemName);
+      if (!key) return;
+      state.lists.forEach(list => {
+        if (isRegularList(list) || isCalendarList(list)) return;
+        list.items.forEach(it => {
+          if (getProductPhotoKey(it.name) === key) {
+            it.photo = photoDataUrl || "";
+          }
+        });
+      });
+    }
+
+    function hydrateProductPhotosFromMemory() {
+      state.lists.forEach(list => {
+        if (isRegularList(list) || isCalendarList(list)) return;
+        list.items.forEach(it => {
+          const memPhoto = getProductPhotoFromMemory(it.name);
+          if (memPhoto) {
+            it.photo = memPhoto;
+          } else if (it.photo) {
+            setProductPhotoInMemory(it.name, it.photo);
+          }
+        });
+      });
+    }
+
+    function openImageLightbox(src) {
+      if (!src) return;
+      document.getElementById("imageLightboxImg").src = src;
+      document.getElementById("imageLightbox").classList.add("open");
+    }
+
+    function closeImageLightbox(e) {
+      if (e && e.target.id !== "imageLightbox") return;
+      document.getElementById("imageLightbox").classList.remove("open");
+      document.getElementById("imageLightboxImg").removeAttribute("src");
+    }
+
+    function removeImageBackground(img, maxDim = 240, tolerance = 42) {
+      const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+      const w = Math.max(1, Math.round(img.width * scale));
+      const h = Math.max(1, Math.round(img.height * scale));
+      const c = document.createElement("canvas");
+      c.width = w;
+      c.height = h;
+      const ctx = c.getContext("2d");
+      ctx.drawImage(img, 0, 0, w, h);
+
+      const imageData = ctx.getImageData(0, 0, w, h);
+      const data = imageData.data;
+
+      const corners = [
+        [0, 0],
+        [w - 1, 0],
+        [0, h - 1],
+        [w - 1, h - 1]
+      ];
+      let sr = 0, sg = 0, sb = 0, count = 0;
+      for (const [cx, cy] of corners) {
+        const idx = (cy * w + cx) * 4;
+        if (data[idx + 3] > 200) {
+          sr += data[idx];
+          sg += data[idx + 1];
+          sb += data[idx + 2];
+          count++;
+        }
+      }
+      if (count > 0) {
+        const br = sr / count;
+        const bg = sg / count;
+        const bb = sb / count;
+
+        const visited = new Uint8Array(w * h);
+        const queue = [];
+
+        const isBg = (x, y) => {
+          const i = (y * w + x) * 4;
+          if (data[i + 3] < 40) return true;
+          const dr = data[i] - br;
+          const dg = data[i + 1] - bg;
+          const db = data[i + 2] - bb;
+          const dist = Math.sqrt(dr * dr + dg * dg + db * db);
+          const isNearWhite = data[i] > 235 && data[i + 1] > 235 && data[i + 2] > 235 && br > 200 && bg > 200 && bb > 200;
+          return dist <= tolerance || isNearWhite;
+        };
+
+        for (let x = 0; x < w; x++) {
+          if (isBg(x, 0)) { queue.push([x, 0]); visited[x] = 1; }
+          if (isBg(x, h - 1)) { queue.push([x, h - 1]); visited[(h - 1) * w + x] = 1; }
+        }
+        for (let y = 0; y < h; y++) {
+          if (isBg(0, y) && !visited[y * w]) { queue.push([0, y]); visited[y * w] = 1; }
+          if (isBg(w - 1, y) && !visited[y * w + (w - 1)]) { queue.push([w - 1, y]); visited[y * w + (w - 1)] = 1; }
+        }
+
+        let head = 0;
+        while (head < queue.length) {
+          const [cx, cy] = queue[head++];
+          const pi = (cy * w + cx) * 4;
+          data[pi + 3] = 0;
+
+          const neighbors = [[cx + 1, cy], [cx - 1, cy], [cx, cy + 1], [cx, cy - 1]];
+          for (const [nx, ny] of neighbors) {
+            if (nx >= 0 && nx < w && ny >= 0 && ny < h) {
+              const ni = ny * w + nx;
+              if (!visited[ni] && isBg(nx, ny)) {
+                visited[ni] = 1;
+                queue.push([nx, ny]);
+              }
+            }
+          }
+        }
+        ctx.putImageData(imageData, 0, 0);
+      }
+
+      return c.toDataURL("image/png");
+    }
+
+    function updateSoundMenuUI() {
+      const badge = document.getElementById("menu-sound-state");
+      const iconBtn = document.querySelector("#menu-sound .menu-item-right span:first-child");
+      if (badge) {
+        badge.textContent = soundEnabled ? "פעיל" : "מושתק";
+        badge.classList.toggle("on", soundEnabled);
+      }
+      if (iconBtn) iconBtn.textContent = soundEnabled ? "🔊" : "🔇";
+    }
+
+    function triggerChangeFeedback() {
+      if (!soundEnabled) return;
+      try {
+        actionAudio.currentTime = 0;
+        const p = actionAudio.play();
+        if (p && typeof p.catch === "function") p.catch(() => {});
+      } catch (_) {}
+    }
+
+    function isRegularList(l) { return l && l.type === "regular"; }
+    function isAppointmentsList(l) { return l && l.type === "appointments"; }
+    function isEventsList(l) { return l && l.type === "events"; }
+    function isCalendarList(l) { return isAppointmentsList(l) || isEventsList(l); }
+    function normalizeType(t) {
+      if (t === "regular") return "regular";
+      if (t === "appointments") return "appointments";
+      if (t === "events") return "events";
+      return "shopping";
+    }
+
+    function getCalendarScopeForList(list) {
+      if (!list) return "appointments";
+      const name = String(list.name || "");
+      if (isEventsList(list) || name.includes("אירועים")) return "events";
+      return "appointments";
+    }
+
+    function showSyncHourglass() {
+      const el = document.getElementById("syncHourglass");
+      if (!el) return;
+      el.classList.add("show");
+      clearTimeout(hourglassTimer);
+      hourglassTimer = setTimeout(() => el.classList.remove("show"), 2000);
+    }
+
+    function setSyncDots(mode) {
+      ["syncDotHome", "syncDotDetail"].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.classList.remove("syncing", "offline");
+        if (mode) el.classList.add(mode);
+      });
+    }
+
+    function normalizeState(raw) {
+      if (raw && raw.productPhotos && typeof raw.productPhotos === "object") {
+        let changed = false;
+        Object.entries(raw.productPhotos).forEach(([k, v]) => {
+          if (k && v && typeof v === "string") {
+            productPhotosMap[k] = v;
+            changed = true;
+          }
+        });
+        if (changed) saveProductPhotosMap();
+      }
+      const lists = Array.isArray(raw?.lists) ? raw.lists.map(l => ({
+        id: String(l.id || (Date.now() + "_" + Math.random().toString(36).slice(2, 6))),
+        name: String(l.name || "רשימת קניות"),
+        note: String(l.note || ""),
+        type: normalizeType(l.type),
+        color: NOTE_COLORS.some(c => c.id === l.color) ? l.color : "white",
+        createdAt: Number(l.createdAt) || Date.now(),
+        items: Array.isArray(l.items) ? l.items.map(i => {
+          const itemName = String(i.name || i.text || "").trim();
+          const memPhoto = getProductPhotoFromMemory(itemName);
+          const photo = memPhoto || String(i.photo || "");
+          if (photo && !memPhoto) setProductPhotoInMemory(itemName, photo);
+          return {
+            name: itemName,
+            checked: Boolean(i.checked ?? i.done),
+            qty: Math.max(1, Number(i.qty) || 1),
+            note: String(i.note || ""),
+            photo
+          };
+        }).filter(i => i.name) : []
+      })) : [];
+      return {
+        lists,
+        trash: Array.isArray(raw?.trash) ? raw.trash : [],
+        productBank: Array.isArray(raw?.productBank) ? [...new Set(raw.productBank.map(p => String(p||"").trim()).filter(Boolean))] : [],
+        updatedAt: Number(raw?.updatedAt) || 0
+      };
+    }
+
+    function loadState() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+        if (saved && Array.isArray(saved.lists)) return normalizeState(saved);
+        const legacy = JSON.parse(localStorage.getItem(LEGACY_STORAGE_KEY));
+        if (legacy && legacy.currentNote) return fromScriptPayload(legacy);
+      } catch (e) {}
+      return { lists: [], trash: [], productBank: [], updatedAt: 0 };
+    }
+
+    function toScriptPayload(st) {
+      const activeList = st.lists.find(l => l.id === currentListId) || st.lists[0] || null;
+      const currentNote = activeList ? {
+        id: "note_" + activeList.id, title: activeList.name, note: activeList.note || "",
+        type: normalizeType(activeList.type), color: activeList.color || "white", createdAt: activeList.createdAt || Date.now(),
+        items: activeList.items.map((item, idx) => ({ id: `i_${activeList.id}_${idx}`, text: item.name, done: Boolean(item.checked), qty: item.qty || 1, note: item.note || "", photo: item.photo || "", addedAt: Date.now() }))
+      } : { id: "note_empty", title: "רשימות קניות", items: [] };
+
+      const historyFromLists = st.lists.filter(l => !activeList || l.id !== activeList.id).map(l => ({
+        id: "note_" + l.id, title: l.name, note: l.note || "", type: normalizeType(l.type), color: l.color || "white",
+        createdAt: l.createdAt || Date.now(), archivedAt: st.updatedAt || Date.now(),
+        items: l.items.map((item, idx) => ({ id: `i_${l.id}_${idx}`, text: item.name, done: Boolean(item.checked), qty: item.qty || 1, note: item.note || "", photo: item.photo || "", addedAt: Date.now() }))
+      }));
+
+      return { currentNote, history: historyFromLists.slice(0, 30), lists: st.lists, trash: st.trash, productBank: st.productBank || [], productPhotos: productPhotosMap, updatedAt: Number(st.updatedAt) || Date.now() };
+    }
+
+    function fromScriptPayload(data) {
+      if (data && data.productPhotos && typeof data.productPhotos === "object") {
+        let changed = false;
+        Object.entries(data.productPhotos).forEach(([k, v]) => {
+          if (k && v && typeof v === "string") {
+            productPhotosMap[k] = v;
+            changed = true;
+          }
+        });
+        if (changed) saveProductPhotosMap();
+      }
+      if (data && Array.isArray(data.lists)) return normalizeState(data);
+      const lists = [], trash = [], seenIds = new Set();
+      const pushNote = (note, isTrash = false) => {
+        if (!note || !Array.isArray(note.items)) return;
+        const cleanId = String(note.id || "").replace(/^note_/, "") || (Date.now() + "_" + Math.random().toString(36).slice(2, 6));
+        if (seenIds.has(cleanId)) return; seenIds.add(cleanId);
+        const mapped = {
+          id: cleanId, name: String(note.title || "רשימת קניות").replace(/\s*\(אשפה\)$/, ""),
+          note: String(note.note || ""), type: normalizeType(note.type),
+          color: NOTE_COLORS.some(c => c.id === note.color) ? note.color : "white",
+          createdAt: Number(note.createdAt) || Date.now(),
+          items: note.items.map(i => ({ name: String(i.text || i.name || "").trim(), checked: Boolean(i.done ?? i.checked), qty: Math.max(1, Number(i.qty) || 1), note: String(i.note || ""), photo: String(i.photo || "") })).filter(i => i.name)
+        };
+        if (isTrash || String(note.id || "").startsWith("trash_")) { mapped.trashedAt = "הועבר לאשפה בדרייב"; trash.push(mapped); }
+        else if (mapped.items.length > 0 || note.id === data.currentNote?.id || isCalendarList(mapped)) lists.push(mapped);
+      };
+      pushNote(data.currentNote, false);
+      if (Array.isArray(data.history)) data.history.forEach(n => pushNote(n, false));
+      return normalizeState({ lists, trash, productBank: Array.isArray(data.productBank) ? data.productBank : [], productPhotos: productPhotosMap, updatedAt: Number(data.updatedAt) || Date.now() });
+    }
+
+    function computeStateHash(st) { return JSON.stringify({ lists: st.lists, trash: st.trash, productBank: st.productBank || [], productPhotos: productPhotosMap }); }
+
+    async function saveState(notifySync = false) {
+      hydrateProductPhotosFromMemory();
+      state.updatedAt = Date.now();
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      lastServerHash = computeStateHash(state);
+      isSaving = true; setSyncDots("syncing");
+      if (notifySync) showSyncHourglass();
+      try {
+        await fetch(SCRIPT_URL, { method: "POST", mode: "no-cors", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(toScriptPayload(state)) });
+        setSyncDots("");
+      } catch (_) { setSyncDots("offline"); }
+      finally { isSaving = false; }
+    }
+
+    async function syncFromGoogleScript(isManual = false) {
+      if (isSaving || isSyncing || editingItemIdx !== null || document.getElementById("bankModal").classList.contains("open")) return;
+      isSyncing = true; setSyncDots("syncing");
+      try {
+        const data = await (await fetch(SCRIPT_URL + "?t=" + Date.now(), { cache: "no-store" })).json();
+        setSyncDots("");
+        const incoming = fromScriptPayload(data);
+        if (data && (data.currentNote || Array.isArray(data.lists))) {
+          const incomingHash = computeStateHash(incoming);
+          if (incomingHash !== lastServerHash && ((Number(incoming.updatedAt) || 0) > state.updatedAt || isManual)) {
+            lastServerHash = incomingHash; state = incoming;
+            hydrateProductPhotosFromMemory();
+            if (!state.lists.some(l => l.id === currentListId)) currentListId = state.lists[0]?.id || null;
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+            if (document.getElementById("screen-home").classList.contains("active")) renderHome();
+            if (document.getElementById("screen-detail").classList.contains("active")) renderDetail();
+            if (document.getElementById("screen-catalog").classList.contains("active")) renderCatalog();
+            if (document.getElementById("screen-trash").classList.contains("active")) renderTrash();
+            if (isManual) showSyncHourglass();
+          }
+        }
+      } catch (_) { setSyncDots("offline"); }
+      finally { isSyncing = false; }
+    }
+
+    function getTodayFullDate() {
+      const d = new Date();
+      return `${String(d.getDate()).padStart(2,"0")}.${String(d.getMonth()+1).padStart(2,"0")}.${d.getFullYear()}`;
+    }
+
+    function showScreen(id) {
+      document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+      document.getElementById(id).classList.add("active");
+      if (id === "screen-home") renderHome();
+      if (id === "screen-trash") renderTrash();
+      if (id === "screen-detail") renderDetail();
+      if (id === "screen-catalog") renderCatalog();
+      if (id === "screen-calendar") {
+        calCurrentDate = new Date();
+        calCurrentView = "month";
+        document.querySelectorAll(".cal-view-slider-option").forEach(b => b.classList.toggle("active", b.dataset.calView === "month"));
+        calRender();
+      }
+    }
+
+    const HE_STOP_WORDS = new Set(["ו", "של", "את", "עם", "על", "לי", "לנו", "תוסיף", "תוסיפי", "הוסף", "הוספי", "קח", "קחי", "תביא", "תביאי", "סמן", "סמני", "בבקשה", "פסיק"]);
+    function normalizeHebrew(str) { return String(str||"").replace(/[\u0591-\u05C7]/g,"").replace(/["״'׳`]/g,"").replace(/ך/g,"כ").replace(/ם/g,"מ").replace(/ן/g,"נ").replace(/ף/g,"פ").replace(/ץ/g,"צ").replace(/\s+/g," ").trim().toLowerCase(); }
+    function stripAffixesHe(w) { if (w.length>2 && ["ו","ה","ב","ל"].includes(w[0])) return w.slice(1); return w; }
+    function tokenizeNormalized(str) { return normalizeHebrew(str).split(" ").filter(Boolean).filter(w => !HE_STOP_WORDS.has(w)); }
+
+    function extractProductsFromCandidates(spokenText, candidateList, looseMode = false) {
+      const speechTokens = tokenizeNormalized(String(spokenText||"").replace(/(^|\s)פסיק(\s|$)/g," ").replace(/[,.\-!?]+/g," "));
+      if (!speechTokens.length || !candidateList?.length) return [];
+      const sorted = [...candidateList].map(p=>String(p||"").trim()).filter(Boolean).sort((a,b)=>b.length-a.length);
+      const matched = [], used = new Set();
+      for (const product of sorted) {
+        const prodTokens = tokenizeNormalized(product).map(stripAffixesHe);
+        if (!prodTokens.length) continue;
+        const idxs = []; let ok = true;
+        for (const pt of prodTokens) {
+          let found = -1;
+          for (let i=0;i<speechTokens.length;i++) {
+            if (used.has(i)) continue;
+            const st = stripAffixesHe(speechTokens[i]);
+            if (st === pt || (looseMode && pt.length>=2 && (st.startsWith(pt)||pt.startsWith(st)))) { found = i; break; }
+          }
+          if (found === -1) { ok = false; break; }
+          idxs.push(found);
+        }
+        if (ok && !matched.some(m => normalizeHebrew(m) === normalizeHebrew(product))) {
+          matched.push(product); idxs.forEach(i => used.add(i));
+        }
+      }
+      return matched;
+    }
+
+    const menuBackdrop = document.getElementById("menu-backdrop"), dropdownMenu = document.getElementById("dropdown-menu");
+    function closeMenu() { menuBackdrop.classList.remove("open"); dropdownMenu.classList.remove("open"); }
+    document.getElementById("btn-menu").onclick = () => { updateSoundMenuUI(); menuBackdrop.classList.toggle("open"); dropdownMenu.classList.toggle("open"); };
+    menuBackdrop.onclick = closeMenu;
+    document.getElementById("menu-bank").onclick = () => { closeMenu(); openBankModal(); };
+    document.getElementById("menu-backup").onclick = () => { closeMenu(); exportBackup(); };
+    document.getElementById("menu-restore").onclick = () => { closeMenu(); document.getElementById("restoreInput").click(); };
+    document.getElementById("menu-trash").onclick = () => { closeMenu(); showScreen("screen-trash"); };
+    document.getElementById("menu-sound").onclick = () => {
+      soundEnabled = !soundEnabled;
+      localStorage.setItem(SOUND_ENABLED_KEY, soundEnabled ? "1" : "0");
+      updateSoundMenuUI();
+      showSnackbar(soundEnabled ? "צלילים פעילים" : "הצלילים הושתקו");
+    };
+    document.getElementById("btn-settings-sync").onclick = async () => { lastServerHash=""; await syncFromGoogleScript(true); };
+
+    const bankModal = document.getElementById("bankModal"), bankTextarea = document.getElementById("bankTextarea");
+    function openBankModal() { bankTextarea.value = (state.productBank||[]).join(", "); bankModal.classList.add("open"); }
+    document.getElementById("btn-close-bank").onclick = () => bankModal.classList.remove("open");
+    document.getElementById("btn-save-bank").onclick = () => {
+      state.productBank = [...new Set((bankTextarea.value||"").split(/[,\n]+/).map(s=>s.trim()).filter(Boolean))];
+      saveState(true); bankModal.classList.remove("open");
+      if (document.getElementById("screen-catalog").classList.contains("active")) renderCatalog();
+    };
+    document.getElementById("btn-settings-bank").onclick = openBankModal;
+
+    function exportBackup() {
+      saveState(false);
+      const url = URL.createObjectURL(new Blob([JSON.stringify(toScriptPayload(state),null,2)],{type:"application/json"}));
+      const a = document.createElement("a"); a.href = url; a.download = `shopping_lists_backup_${new Date().toISOString().slice(0,10)}.json`;
+      document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+    }
+    document.getElementById("btn-settings-backup").onclick = exportBackup;
+
+    document.getElementById("restoreInput").onchange = (event) => {
+      const file = event.target.files[0]; if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          state = parsed?.lists ? normalizeState(parsed) : fromScriptPayload(parsed);
+          hydrateProductPhotosFromMemory();
+          currentListId = state.lists[0]?.id || null; saveState(true); renderHome();
+        } catch (_) {} finally { event.target.value = ""; }
+      };
+      reader.readAsText(file);
+    };
+
+    const cartBtnDetail = document.getElementById("btn-cart-test-detail"), testBannerHome = document.getElementById("testBannerHome"), testBannerDetail = document.getElementById("testBannerDetail");
+    function disableTestModeIfActive() {
+      if (!isTestMode) return;
+      isTestMode = false; testCheckedSet.clear();
+      cartBtnDetail.classList.remove("active"); testBannerHome.classList.remove("show"); testBannerDetail.classList.remove("show");
+      wantsListening = false; if (recognition) try { recognition.stop(); } catch (_) {} isRecognizing = false;
+      setMicUI(false, "מיקרופון כבוי (לחץ להפעלה)");
+    }
+
+    cartBtnDetail.onclick = () => {
+      const list = getCurrentList(); if (isRegularList(list)) return;
+      isTestMode = !isTestMode;
+      cartBtnDetail.classList.toggle("active", isTestMode); testBannerHome.classList.toggle("show", isTestMode); testBannerDetail.classList.toggle("show", isTestMode);
+      testCheckedSet.clear();
+      if (isTestMode) { wantsListening = true; tryStartListening(); setMicUI(true, "מצב בדיקה פעיל — אמור שם מוצר מהרשימה"); }
+      else { wantsListening = false; if (recognition) try { recognition.stop(); } catch (_) {} isRecognizing = false; setMicUI(false, "מיקרופון כבוי (לחץ להפעלה)"); }
+      if (document.getElementById("screen-detail").classList.contains("active")) renderDetail();
+    };
+
+    const sheetBackdrop = document.getElementById("sheet-backdrop"), bottomSheet = document.getElementById("list-bottom-sheet"), colorPickerPanel = document.getElementById("color-picker-panel"), colorSwatchesEl = document.getElementById("color-swatches");
+    function closeListSheet() { colorPickerPanel.classList.remove("open"); sheetBackdrop.classList.remove("open"); bottomSheet.classList.remove("open"); }
+    sheetBackdrop.onclick = closeListSheet;
+
+    function renderColorSwatches() {
+      const list = state.lists.find(l => l.id === actionListId);
+      colorSwatchesEl.innerHTML = NOTE_COLORS.map(c => `<button type="button" class="color-swatch ${list?.color===c.id?"selected":""}" data-color="${c.id}"><span class="color-circle" style="background:${c.hex};"></span><span>${c.label}</span></button>`).join("");
+      colorSwatchesEl.querySelectorAll("[data-color]").forEach(btn => {
+        btn.onclick = () => {
+          const target = state.lists.find(l => l.id === actionListId); if (!target) return;
+          target.color = btn.dataset.color; saveState(true); renderHome();
+          if (currentListId===target.id && document.getElementById("screen-detail").classList.contains("active")) renderDetail();
+          closeListSheet();
+        };
+      });
+    }
+
+    document.getElementById("sheet-color").onclick = () => { const o = colorPickerPanel.classList.contains("open"); if (!o) renderColorSwatches(); colorPickerPanel.classList.toggle("open", !o); };
+    document.getElementById("sheet-note").onclick = () => { const l = state.lists.find(x=>x.id===actionListId); closeListSheet(); if (!l) return; const n = prompt("הוסף / ערוך הערה לרשימה:", l.note||""); if (n===null) return; l.note = n.trim(); saveState(true); renderHome(); };
+    document.getElementById("sheet-rename").onclick = () => { const l = state.lists.find(x=>x.id===actionListId); closeListSheet(); if (!l) return; const n = prompt("שנה שם לרשימה:", l.name); if (n?.trim()) { l.name = n.trim(); saveState(true); renderHome(); } };
+    document.getElementById("sheet-share").onclick = async () => { const l = state.lists.find(x=>x.id===actionListId); closeListSheet(); if (l) await shareListObject(l); };
+    document.getElementById("sheet-delete").onclick = () => {
+      const idx = state.lists.findIndex(x=>x.id===actionListId); closeListSheet(); if (idx===-1) return;
+      const [removed] = state.lists.splice(idx,1); removed.trashedAt = "הועבר לאשפה היום"; state.trash.unshift(removed); lastTrashed = removed;
+      saveState(true); renderHome(); showSnackbar("רשימה הוסרה", true);
+    };
+
+    document.querySelectorAll("[data-back]").forEach(btn => { btn.onclick = () => showScreen(btn.dataset.back); });
+
+    function renderHome() {
+      const body = document.getElementById("home-body");
+      if (!state.lists.length) { body.innerHTML = `<div class="home-empty"><div class="home-empty-text">יאללה יוצאים לקניות...</div></div>`; return; }
+      body.innerHTML = state.lists.map((list) => {
+        const isCal = isCalendarList(list);
+        const iconBadge = isCal ? `<span class="count-badge">📅</span>` : `<span class="count-badge">${list.items.filter(i=>i.checked).length}/${list.items.length}</span>`;
+        return `
+          <div class="list-card" data-id="${list.id}" style="background:${getColorHex(list.color)};">
+            <div class="list-card-info">
+              <div class="list-card-title">${escapeHtml(list.name)}</div>
+              <div class="list-card-date">${formatGregorianDate(list.createdAt)}</div>
+              ${list.note ? `<div class="list-card-note">${escapeHtml(list.note)}</div>` : ""}
+            </div>
+            <div class="list-card-meta">${iconBadge}<button class="card-dots-btn" data-dots="${list.id}" aria-label="אפשרויות רשימה">⋮</button></div>
+          </div>`;
+      }).join("");
+      body.querySelectorAll(".list-card").forEach(card => {
+        card.onclick = () => {
+          currentListId = card.dataset.id;
+          if (isCalendarList(getCurrentList())) showScreen("screen-calendar");
+          else showScreen("screen-detail");
+        };
+      });
+      body.querySelectorAll("[data-dots]").forEach(btn => {
+        btn.onclick = (e) => { e.stopPropagation(); actionListId = btn.dataset.dots; colorPickerPanel.classList.remove("open"); sheetBackdrop.classList.add("open"); bottomSheet.classList.add("open"); };
+      });
+    }
+
+    function createNewList(type = "shopping") {
+      const typed = document.getElementById("new-list-name").value.trim();
+      const defaultName = type === "appointments" ? "תורים, בדיקות" : (type === "events" ? "אירועים" : getTodayFullDate());
+      const name = typed ? `${typed} - ${getTodayFullDate()}` : defaultName;
+      const newList = { id: String(Date.now()), name, note: "", type: normalizeType(type), color: isCalendarList({type}) ? "sky" : "white", createdAt: Date.now(), items: [] };
+      state.lists.unshift(newList); currentListId = newList.id; saveState(true);
+      triggerChangeFeedback();
+      if (isCalendarList(newList)) showScreen("screen-calendar");
+      else showScreen("screen-detail");
+    }
+
+    document.getElementById("btn-new-list").onclick = () => { document.getElementById("new-list-name").value = ""; showScreen("screen-create"); setTimeout(() => document.getElementById("new-list-name").focus(), 100); };
+    document.getElementById("btn-clear-name").onclick = () => { const i = document.getElementById("new-list-name"); i.value = ""; i.focus(); };
+    document.getElementById("btn-create-confirm").onclick = () => createNewList("shopping");
+    document.getElementById("btn-create-regular").onclick = () => createNewList("regular");
+    document.getElementById("btn-create-appointments").onclick = () => createNewList("appointments");
+    document.getElementById("btn-create-events").onclick = () => createNewList("events");
+
+    const itemSheetBackdrop = document.getElementById("item-sheet-backdrop"), itemBottomSheet = document.getElementById("item-bottom-sheet");
+    const itemSheetName = document.getElementById("item-sheet-name"), itemSheetHeaderThumb = document.getElementById("item-sheet-header-thumb");
+    const itemQtyVal = document.getElementById("item-qty-val"), itemNoteInput = document.getElementById("item-note-input");
+    const photoPreviewWrap = document.getElementById("photo-preview-wrap"), photoPreviewImg = document.getElementById("photo-preview-img"), itemPhotoInput = document.getElementById("itemPhotoInput");
+
+    function syncItemSheetUI() {
+      if (!draftItem) return;
+      itemSheetName.textContent = draftItem.name; itemQtyVal.textContent = String(draftItem.qty); itemNoteInput.value = draftItem.note || "";
+      if (draftItem.photo) { itemSheetHeaderThumb.src = draftItem.photo; itemSheetHeaderThumb.classList.add("show"); photoPreviewImg.src = draftItem.photo; photoPreviewWrap.classList.add("show"); }
+      else { itemSheetHeaderThumb.removeAttribute("src"); itemSheetHeaderThumb.classList.remove("show"); photoPreviewImg.removeAttribute("src"); photoPreviewWrap.classList.remove("show"); }
+    }
+
+    function openItemSheet(idx) {
+      const list = getCurrentList(); if (!list?.items[idx]) return;
+      editingItemIdx = idx; const src = list.items[idx];
+      const memPhoto = (!isRegularList(list) && !isCalendarList(list)) ? getProductPhotoFromMemory(src.name) : "";
+      draftItem = { name: src.name, checked: Boolean(src.checked), qty: Math.max(1,Number(src.qty)||1), note: String(src.note||""), photo: String(memPhoto || src.photo || "") };
+      syncItemSheetUI(); itemSheetBackdrop.classList.add("open"); itemBottomSheet.classList.add("open");
+    }
+
+    function closeItemSheet() { editingItemIdx = null; draftItem = null; itemSheetBackdrop.classList.remove("open"); itemBottomSheet.classList.remove("open"); }
+    function commitItemSheet(syncDrive = true) {
+      const list = getCurrentList(); if (!list || editingItemIdx === null || !draftItem) return;
+      const t = list.items[editingItemIdx]; if (!t) return;
+      const cleanPhoto = draftItem.photo || "";
+      t.qty = Math.max(1, Number(draftItem.qty)||1); t.note = itemNoteInput.value.trim(); t.photo = cleanPhoto;
+      if (!isRegularList(list) && !isCalendarList(list)) {
+        setProductPhotoInMemory(t.name, cleanPhoto);
+        applyPhotoToAllShoppingLists(t.name, cleanPhoto);
+      }
+      closeItemSheet(); saveState(syncDrive); renderDetail();
+    }
+
+    itemSheetBackdrop.onclick = closeItemSheet;
+    document.getElementById("btn-item-cancel").onclick = closeItemSheet;
+    document.getElementById("btn-item-save").onclick = () => commitItemSheet(true);
+    document.getElementById("btn-item-done").onclick = () => commitItemSheet(true);
+    document.getElementById("btn-qty-plus").onclick = () => { if (draftItem) { draftItem.qty++; itemQtyVal.textContent = String(draftItem.qty); } };
+    document.getElementById("btn-qty-minus").onclick = () => { if (draftItem) { draftItem.qty = Math.max(1, draftItem.qty-1); itemQtyVal.textContent = String(draftItem.qty); } };
+    document.getElementById("btn-pick-photo").onclick = () => itemPhotoInput.click();
+    document.getElementById("btn-remove-photo").onclick = () => {
+      if (!draftItem) return;
+      draftItem.photo = "";
+      const list = getCurrentList();
+      if (list && !isRegularList(list) && !isCalendarList(list)) {
+        setProductPhotoInMemory(draftItem.name, "");
+        applyPhotoToAllShoppingLists(draftItem.name, "");
+      }
+      syncItemSheetUI();
+    };
+
+    itemPhotoInput.onchange = async (e) => {
+      const file = e.target.files[0]; if (!file || !draftItem) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          const cleanPhoto = removeImageBackground(img, 240, 42);
+          draftItem.photo = cleanPhoto;
+          const list = getCurrentList();
+          if (list && !isRegularList(list) && !isCalendarList(list)) {
+            setProductPhotoInMemory(draftItem.name, cleanPhoto);
+            applyPhotoToAllShoppingLists(draftItem.name, cleanPhoto);
+          }
+          syncItemSheetUI();
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file); e.target.value = "";
+    };
+
+    function getCurrentList() { return state.lists.find(l => l.id === currentListId); }
+
+    function renderDetail() {
+      const list = getCurrentList();
+      if (!list) return showScreen("screen-home");
+      if (isCalendarList(list)) return showScreen("screen-calendar");
+      hydrateProductPhotosFromMemory();
+      document.getElementById("detail-title").textContent = list.name;
+      const isReg = isRegularList(list);
+      if (isReg) { disableTestModeIfActive(); cartBtnDetail.style.display = "none"; } else cartBtnDetail.style.display = "flex";
+      const bg = getColorHex(list.color);
+      document.getElementById("screen-detail").style.background = bg;
+      document.getElementById("detail-header").style.background = bg;
+      const body = document.getElementById("items-body");
+      if (!list.items.length) {
+        body.innerHTML = isReg ? `<div class="detail-empty"><h3>מה צריך לעשות?</h3><div>לחץ על כפתור "הוסף"</div></div>` : `<div class="detail-empty"><h3>מה רצית לקנות?</h3><div>לחץ על כפתור "הוסף"</div></div>`;
+        return;
+      }
+      body.innerHTML = list.items.map((item, idx) => {
+        const checked = isTestMode ? testCheckedSet.has(item.name) : item.checked;
+        const photoSrc = (!isReg && getProductPhotoFromMemory(item.name)) || item.photo || "";
+        return `
+          <div class="item-row ${isTestMode&&checked?"test-checked":""}" data-open-sheet="${idx}">
+            <div class="item-left">
+              <div class="checkbox ${isTestMode?(checked?"test-checked":""):(checked?"checked":"")}" data-check="${idx}">${checked?"✓":""}</div>
+              ${photoSrc?`<img class="item-thumb" src="${photoSrc}" alt=""/>`:""}
+              <div class="item-text-wrap">
+                <div class="item-name-line"><span class="item-name ${isTestMode?(checked?"test-checked":""):(checked?"checked":"")}">${escapeHtml(item.name)}</span>${(item.qty||1)>1?`<span class="item-qty-pill">×${item.qty}</span>`:""}</div>
+                ${item.note?`<span class="item-note-sub">${escapeHtml(item.note)}</span>`:""}
+              </div>
+            </div>
+            <button type="button" class="delete-mini-btn" data-del="${idx}">מחק</button>
+          </div>`;
+      }).join("");
+      body.querySelectorAll("[data-check]").forEach(b => b.onclick = (e) => { e.stopPropagation(); const it = list.items[Number(b.dataset.check)]; if (isTestMode) { testCheckedSet.has(it.name)?testCheckedSet.delete(it.name):testCheckedSet.add(it.name); renderDetail(); return; } it.checked=!it.checked; saveState(false); renderDetail(); triggerChangeFeedback(); });
+      body.querySelectorAll("[data-open-sheet]").forEach(r => r.onclick = () => openItemSheet(Number(r.dataset.openSheet)));
+      body.querySelectorAll("[data-del]").forEach(b => b.onclick = (e) => { e.stopPropagation(); list.items.splice(Number(b.dataset.del),1); saveState(false); renderDetail(); triggerChangeFeedback(); });
+    }
+
+    async function shareListObject(list) {
+      const text = `רשימת קניות: ${list.name}\n` + (list.items.map(i=>`${i.checked?"☑":"☐"} ${i.name}`).join("\n") || "(רשימה ריקה)");
+      if (navigator.share) { try { await navigator.share({title:list.name,text}); return; } catch(e){} }
+      if (navigator.clipboard) await navigator.clipboard.writeText(text);
+    }
+
+    document.getElementById("btn-open-catalog").onclick = () => { document.getElementById("catalog-search").value = ""; showScreen("screen-catalog"); };
+    document.getElementById("btn-catalog-back").onclick = () => showScreen("screen-detail");
+    document.getElementById("btn-catalog-done").onclick = () => { saveState(true); showScreen("screen-detail"); };
+    document.getElementById("catalog-search").oninput = renderCatalog;
+    document.getElementById("btn-add-custom-item").onclick = () => {
+      const input = document.getElementById("catalog-search"), val = input.value.trim(); if (!val) return;
+      const list = getCurrentList();
+      if (!list.items.some(i=>i.name===val)) {
+        const photo = (!isRegularList(list) && !isCalendarList(list)) ? getProductPhotoFromMemory(val) : "";
+        list.items.push({name:val,checked:false,qty:1,note:"",photo});
+        triggerChangeFeedback();
+      }
+      if (!isRegularList(list) && !state.productBank.includes(val)) state.productBank.unshift(val);
+      saveState(false); input.value = ""; renderCatalog();
+    };
+
+    function renderCatalog() {
+      const list = getCurrentList(); if (!list) return;
+      const isReg = isRegularList(list), q = document.getElementById("catalog-search").value.trim(), c = document.getElementById("catalog-list");
+      const source = isReg ? list.items.map(i=>({name:i.name})) : (state.productBank||[]).filter(n=>!q||n.includes(q)).map(name=>({name}));
+      let html = q ? `<div class="catalog-row"><div class="catalog-info"><button class="add-circle" data-add="${escapeHtml(q)}">+</button><span>הוסף "${escapeHtml(q)}"</span></div></div>` : "";
+      html += source.map(it => {
+        const added = list.items.some(i=>i.name===it.name);
+        const photoSrc = !isReg ? getProductPhotoFromMemory(it.name) : "";
+        return `<div class="catalog-row"><div class="catalog-info">${added?`<button type="button" class="delete-mini-btn" data-rem="${escapeHtml(it.name)}">מחק</button>`:`<button class="add-circle" data-add="${escapeHtml(it.name)}">+</button>`}${photoSrc?`<img class="item-thumb" src="${photoSrc}" alt=""/>`:""}<span>${escapeHtml(it.name)}</span></div>${added?`<span class="added-label">נוסף</span>`:""}</div>`;
+      }).join("");
+      c.innerHTML = html;
+      c.querySelectorAll("[data-add]").forEach(b => b.onclick = () => {
+        if (!list.items.some(i=>i.name===b.dataset.add)) {
+          const photo = (!isRegularList(list) && !isCalendarList(list)) ? getProductPhotoFromMemory(b.dataset.add) : "";
+          list.items.push({name:b.dataset.add,checked:false,qty:1,note:"",photo});
+          triggerChangeFeedback();
+        }
+        saveState(false); renderCatalog();
+      });
+      c.querySelectorAll("[data-rem]").forEach(b => b.onclick = () => { list.items = list.items.filter(i=>i.name!==b.dataset.rem); saveState(false); renderCatalog(); triggerChangeFeedback(); });
+    }
+
+    const micBtn = document.getElementById("btn-mic"), micStatus = document.getElementById("micStatus"), micStatusText = document.getElementById("micStatusText");
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let recognition = null, wantsListening = false, isRecognizing = false;
+    function setMicUI(a, m) { micBtn.classList.toggle("listening", a); micStatus.classList.toggle("active", a); micStatusText.textContent = m; }
+    function tryStartListening() { if (recognition && !isRecognizing) try { recognition.start(); } catch(_){} }
+    function initSpeech() {
+      if (!SpeechRecognition) { setMicUI(false, "הדפדפן לא תומך בזיהוי קולי"); micBtn.disabled = true; return; }
+      recognition = new SpeechRecognition(); recognition.lang = "he-IL"; recognition.continuous = true; recognition.interimResults = true;
+      recognition.onstart = () => { isRecognizing = true; setMicUI(true, "מאזין..."); };
+      recognition.onresult = (e) => {
+        let finalChunk = "";
+        for (let i=e.resultIndex;i<e.results.length;i++) if (e.results[i].isFinal) finalChunk += e.results[i][0].transcript + " ";
+        if (!finalChunk.trim()) return;
+        const list = getCurrentList(); if (!list) return;
+        if (isTestMode) {
+          extractProductsFromCandidates(finalChunk, list.items.map(i=>i.name), true).forEach(n => testCheckedSet.add(n));
+          renderDetail(); return;
+        }
+        const matched = isRegularList(list) ? [finalChunk.trim()] : extractProductsFromCandidates(finalChunk, state.productBank, false);
+        matched.forEach(n => {
+          if (!list.items.some(i=>i.name===n)) {
+            const photo = (!isRegularList(list) && !isCalendarList(list)) ? getProductPhotoFromMemory(n) : "";
+            list.items.push({name:n,checked:false,qty:1,note:"",photo});
+          }
+        });
+        if (matched.length) { saveState(false); renderCatalog(); showSyncHourglass(); triggerChangeFeedback(); }
+      };
+      recognition.onend = () => { isRecognizing = false; if (wantsListening) setTimeout(tryStartListening, 300); else setMicUI(false, "מיקרופון כבוי"); };
+    }
+    micBtn.onclick = () => {
+      if (!recognition) return;
+      if (wantsListening && isRecognizing) { wantsListening = false; try { recognition.stop(); } catch(_){} setMicUI(false, "מיקרופון כבוי"); }
+      else { wantsListening = true; tryStartListening(); }
+    };
+
+    function renderTrash() {
+      const body = document.getElementById("trash-body");
+      if (!state.trash.length) { body.innerHTML = `<div class="home-empty"><div style="color:var(--muted);font-size:18px;">האשפה ריקה</div></div>`; return; }
+      body.innerHTML = state.trash.map((l, idx) => `<div class="trash-card"><div class="trash-top"><div><div class="list-card-title">${escapeHtml(l.name)}</div></div></div><div class="trash-actions"><button class="text-btn restore" data-restore="${idx}">שחזר</button><button class="text-btn delete" data-perm-del="${idx}">מחק</button></div></div>`).join("");
+      body.querySelectorAll("[data-restore]").forEach(b => b.onclick = () => { const [r] = state.trash.splice(Number(b.dataset.restore),1); delete r.trashedAt; state.lists.unshift(r); currentListId=r.id; saveState(true); renderTrash(); });
+      body.querySelectorAll("[data-perm-del]").forEach(b => b.onclick = () => { state.trash.splice(Number(b.dataset.permDel),1); saveState(true); renderTrash(); });
+    }
+
+    document.getElementById("btn-reset-all").onclick = () => { if (confirm("למחוק הכל?")) { state={lists:[],trash:[],productBank:[],updatedAt:Date.now()}; currentListId=null; saveState(true); showScreen("screen-home"); } };
+    function showSnackbar(text, allowUndo = false) {
+      const sb = document.getElementById("snackbar"); document.getElementById("snackbar-text").textContent = text;
+      document.getElementById("snackbar-undo").style.display = allowUndo ? "inline-block" : "none"; sb.classList.add("show");
+      clearTimeout(snackbarTimer); snackbarTimer = setTimeout(() => sb.classList.remove("show"), 3500);
+    }
+    document.getElementById("snackbar-undo").onclick = () => {
+      if (!lastTrashed) return; const idx = state.trash.findIndex(t=>t.id===lastTrashed.id);
+      if (idx!==-1) { const [r]=state.trash.splice(idx,1); delete r.trashedAt; state.lists.unshift(r); currentListId=r.id; saveState(true); renderHome(); }
+      document.getElementById("snackbar").classList.remove("show"); lastTrashed = null;
+    };
+    function escapeHtml(str) { return String(str).replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m])); }
+
+    /* ======================================================
+       CALENDAR LOGIC (תורים, בדיקות / אירועים)
+       ====================================================== */
+    const CAL_DB_NAME = 'HebrewCalendarDB', CAL_STORE_NAME = 'events', CAL_TASK_TIMERS_KEY = 'taskTimersMap_v1';
+    let calDb = null, calCurrentDate = new Date(), calCurrentView = 'month', calSelectedDate = null, calEventsMap = {};
+    let calTimerModalTarget = null, calSelectedTimerChoice = '10', calActiveTriggeredTimer = null;
+    let calDraftAttachment = null;
+    const calTaskTimerTimeouts = {};
+
+    function calGetActiveScope() {
+      return getCalendarScopeForList(getCurrentList());
+    }
+
+    function calEventMatchesScope(ev, scope) {
+      const evScope = ev.calendarScope || 'appointments';
+      return evScope === scope;
+    }
+
+    function calInitTimeWheelOptions() {
+      const hourSel = document.getElementById('calEventHourSelect');
+      const minSel = document.getElementById('calEventMinuteSelect');
+      if (!hourSel || hourSel.options.length > 0) return;
+      for (let h = 0; h < 24; h++) {
+        const opt = document.createElement('option');
+        const val = String(h).padStart(2, '0');
+        opt.value = val;
+        opt.textContent = val;
+        hourSel.appendChild(opt);
+      }
+      for (let m = 0; m < 60; m += 5) {
+        const opt = document.createElement('option');
+        const val = String(m).padStart(2, '0');
+        opt.value = val;
+        opt.textContent = val;
+        minSel.appendChild(opt);
+      }
+      hourSel.value = '09';
+      minSel.value = '00';
+    }
+
+    function calSyncAttachmentPreview() {
+      const wrap = document.getElementById('calAttachPreview');
+      const thumb = document.getElementById('calAttachThumb');
+      if (!calDraftAttachment) {
+        wrap.classList.remove('show');
+        thumb.removeAttribute('src');
+        thumb.classList.remove('show');
+        return;
+      }
+      wrap.classList.add('show');
+      if (calDraftAttachment.dataUrl && calDraftAttachment.type && calDraftAttachment.type.startsWith('image/')) {
+        thumb.src = calDraftAttachment.dataUrl;
+        thumb.classList.add('show');
+      } else {
+        thumb.removeAttribute('src');
+        thumb.classList.remove('show');
+      }
+    }
+
+    document.getElementById('calPickAttachmentBtn').onclick = () => {
+      document.getElementById('calAttachmentInput').click();
+    };
+
+    document.getElementById('calRemoveAttachmentBtn').onclick = () => {
+      calDraftAttachment = null;
+      document.getElementById('calAttachmentInput').value = '';
+      calSyncAttachmentPreview();
+    };
+
+    document.getElementById('calAttachmentInput').onchange = (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const dataUrl = String(ev.target.result || '');
+        if (file.type.startsWith('image/')) {
+          const img = new Image();
+          img.onload = () => {
+            const cleanDataUrl = removeImageBackground(img, 360, 42);
+            calDraftAttachment = {
+              name: file.name,
+              type: 'image/png',
+              dataUrl: cleanDataUrl
+            };
+            calSyncAttachmentPreview();
+          };
+          img.src = dataUrl;
+        } else {
+          calDraftAttachment = {
+            name: file.name,
+            type: file.type || 'application/octet-stream',
+            dataUrl
+          };
+          calSyncAttachmentPreview();
+        }
+      };
+      reader.readAsDataURL(file);
+      e.target.value = '';
+    };
+
+    function calInitDB() {
+      return new Promise((res, rej) => {
+        const req = indexedDB.open(CAL_DB_NAME, 1);
+        req.onupgradeneeded = (e) => { const db = e.target.result; if (!db.objectStoreNames.contains(CAL_STORE_NAME)) db.createObjectStore(CAL_STORE_NAME, {keyPath:'id',autoIncrement:true}).createIndex('dateKey','dateKey',{unique:false}); };
+        req.onsuccess = (e) => { calDb = e.target.result; res(calDb); }; req.onerror = rej;
+      });
+    }
+    function calAddEventToDB(ev) { return new Promise((res,rej)=>{ const r=calDb.transaction(CAL_STORE_NAME,'readwrite').objectStore(CAL_STORE_NAME).add(ev); r.onsuccess=()=>res(r.result); r.onerror=rej; }); }
+    function calUpdateEventInDB(ev) { return new Promise((res,rej)=>{ const r=calDb.transaction(CAL_STORE_NAME,'readwrite').objectStore(CAL_STORE_NAME).put(ev); r.onsuccess=()=>res(r.result); r.onerror=rej; }); }
+    function calGetEventsByDate(k, scope = calGetActiveScope()) {
+      return new Promise((res,rej)=>{
+        const r=calDb.transaction(CAL_STORE_NAME,'readonly').objectStore(CAL_STORE_NAME).index('dateKey').getAll(k);
+        r.onsuccess=()=>res((r.result||[]).filter(ev => calEventMatchesScope(ev, scope)));
+        r.onerror=rej;
+      });
+    }
+    function calGetAllEvents() { return new Promise((res,rej)=>{ const r=calDb.transaction(CAL_STORE_NAME,'readonly').objectStore(CAL_STORE_NAME).getAll(); r.onsuccess=()=>res(r.result||[]); r.onerror=rej; }); }
+    function calDeleteEventFromDB(id) { return new Promise((res,rej)=>{ const r=calDb.transaction(CAL_STORE_NAME,'readwrite').objectStore(CAL_STORE_NAME).delete(id); r.onsuccess=res; r.onerror=rej; }); }
+
+    function calOpenRightDrawer() {
+      document.getElementById('calViewSliderPanel').classList.remove('open');
+      document.getElementById('calRightDrawer').classList.add('open');
+      document.getElementById('calSideDrawerBackdrop').classList.add('open');
+    }
+
+    function calOpenViewSlider() {
+      document.getElementById('calViewSliderPanel').classList.add('open');
+      document.getElementById('calSideDrawerBackdrop').classList.add('open');
+    }
+
+    function calCloseViewSliderOnly() { document.getElementById('calViewSliderPanel').classList.remove('open'); }
+    function calCloseSideDrawers() {
+      document.getElementById('calRightDrawer').classList.remove('open');
+      document.getElementById('calViewSliderPanel').classList.remove('open');
+      document.getElementById('calSideDrawerBackdrop').classList.remove('open');
+    }
+
+    function calSelectViewFromSlider(view) {
+      calCurrentView = view;
+      document.querySelectorAll('.cal-view-slider-option').forEach(b => b.classList.toggle('active', b.dataset.calView === view));
+      calCloseSideDrawers();
+      calRender();
+    }
+
+    function calGoToToday() { calCurrentDate = new Date(); calRender(); }
+    document.getElementById('calPrevBtn').onclick = () => { if (calCurrentView==='month') calCurrentDate.setMonth(calCurrentDate.getMonth()-1); else if (calCurrentView==='week') calCurrentDate.setDate(calCurrentDate.getDate()-7); else calCurrentDate.setFullYear(calCurrentDate.getFullYear()-1); calRender(); };
+    document.getElementById('calNextBtn').onclick = () => { if (calCurrentView==='month') calCurrentDate.setMonth(calCurrentDate.getMonth()+1); else if (calCurrentView==='week') calCurrentDate.setDate(calCurrentDate.getDate()+7); else calCurrentDate.setFullYear(calCurrentDate.getFullYear()+1); calRender(); };
+
+    const hebPartsFormatter = new Intl.DateTimeFormat('he-IL-u-ca-hebrew', {day:'numeric',month:'long',year:'numeric'});
+    const gregMonthNames = ['ינואר','פברואר','מרץ','אפריל','מאי','יוני','יולי','אוגוסט','ספטמבר','אוקטובר','נובמבר','דצמבר'];
+    const dayNamesShort = ['א׳','ב׳','ג׳','ד׳','ה׳','ו׳','ש׳'], dayNamesFull = ['ראשון','שני','שלישי','רביעי','חמישי','שישי','שבת'];
+    const ALL_PARASHIOT = ['בראשית','נח','לך לך','וירא','חיי שרה','תולדות','ויצא','וישלח','וישב','מקץ','ויגש','ויחי','שמות','וארא','בא','בשלח','יתרו','משפטים','תרומה','תצוה','כי תשא','ויקהל','ויקהל-פקודי','פקודי','ויקרא','צו','שמיני','תזריע','תזריע-מצורע','מצורע','אחרי מות','אחרי-קדושים','קדושים','אמור','בהר','בהר-בחוקותי','בחוקותי','במדבר','נשא','בהעלותך','שלח','קורח','חוקת','חוקת-בלק','בלק','פינחס','מטות','מטות-מסעי','מסעי','דברים','ואתחנן','עקב','ראה','שופטים','כי תצא','כי תבוא','ניצבים','ניצבים-וילך','וילך','האזינו','וזאת הברכה'];
+    const ANCHOR_SHABBAT_UTC = Date.UTC(2026,11,5), ANCHOR_PARASHA_INDEX = ALL_PARASHIOT.indexOf('וישב');
+
+    function calGetParasha(d) {
+      if (d.getDay() !== 6) return null;
+      const diff = Math.round((Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()) - ANCHOR_SHABBAT_UTC) / (7*86400000));
+      return ALL_PARASHIOT[((ANCHOR_PARASHA_INDEX + diff) % ALL_PARASHIOT.length + ALL_PARASHIOT.length) % ALL_PARASHIOT.length];
+    }
+
+    function calFormatParashaHTML(n) { const p = n.trim().split(/\s+|-/); return p.length>1 ? p.map(x=>escapeHtml(x)).join('<br>') : escapeHtml(n); }
+    function calToHebrewDayLetters(n) { const o=['','א','ב','ג','ד','ה','ו','ז','ח','ט'], t=['','י','כ','ל']; if(n===15)return'ט״ו'; if(n===16)return'ט״ז'; const s=t[Math.floor(n/10)]+o[n%10]; return s.length===1?s+'׳':s[0]+'״'+s[1]; }
+    function calToHebrewYearLetters(y) {
+      y %= 1000; const H=[[400,'ת'],[300,'ש'],[200,'ר'],[100,'ק']], T=[[90,'צ'],[80,'פ'],[70,'ע'],[60,'ס'],[50,'נ'],[40,'מ'],[30,'ל'],[20,'כ'],[10,'י']], O=[[9,'ט'],[8,'ח'],[7,'ז'],[6,'ו'],[5,'ה'],[4,'ד'],[3,'ג'],[2,'ב'],[1,'א']];
+      let l=''; for(const[v,c]of H)while(y>=v){l+=c;y-=v;} if(y===15){l+='טו';y=0;}else if(y===16){l+='טז';y=0;}else{for(const[v,c]of T)if(y>=v){l+=c;y-=v;}for(const[v,c]of O)if(y>=v){l+=c;y-=v;}}
+      return l.length===1?l+'׳':l.slice(0,-1)+'״'+l.slice(-1);
+    }
+    function calExtractHebParts(d) {
+      const parts = hebPartsFormatter.formatToParts(d);
+      const dn = parseInt((parts.find(p=>p.type==='day')?.value||'').replace(/[^\d]/g,''),10);
+      const yn = parseInt((parts.find(p=>p.type==='year')?.value||'').replace(/[^\d]/g,''),10);
+      return { dayLetters: isNaN(dn)?'':calToHebrewDayLetters(dn), monthName: parts.find(p=>p.type==='month')?.value||'', yearLetters: isNaN(yn)?'':calToHebrewYearLetters(yn) };
+    }
+    function calFormatHebFull(d) { const p = calExtractHebParts(d); return `${p.dayLetters} ב${p.monthName} ${p.yearLetters}`; }
+    function calFormatDateKey(d) { return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+    function calParseDateKey(k) { const [y,m,d]=k.split('-').map(Number); return new Date(y,m-1,d); }
+    function calIsSameDay(a,b) { return a.getFullYear()===b.getFullYear() && a.getMonth()===b.getMonth() && a.getDate()===b.getDate(); }
+
+    async function calRender() {
+      if (!calDb) await calInitDB();
+      const scope = calGetActiveScope();
+      const all = (await calGetAllEvents()).filter(ev => calEventMatchesScope(ev, scope));
+      calEventsMap = {};
+      all.forEach(ev => { (calEventsMap[ev.dateKey] = calEventsMap[ev.dateKey] || []).push(ev); });
+      const today = new Date();
+      const scopeLabel = scope === 'events' ? 'אירועים' : 'תורים, בדיקות';
+      document.getElementById('calMainTitle').textContent = `${scopeLabel} • ${gregMonthNames[calCurrentDate.getMonth()]} ${calCurrentDate.getFullYear()}`;
+      document.getElementById('calSubTitle').textContent = `היום: יום ${dayNamesFull[today.getDay()]}, ${today.getDate()}/${today.getMonth()+1}/${today.getFullYear()} • ${calFormatHebFull(today)}`;
+      const container = document.getElementById('calContainer');
+
+      if (calCurrentView === 'month') {
+        const y = calCurrentDate.getFullYear(), m = calCurrentDate.getMonth();
+        const firstDay = new Date(y, m, 1);
+        const lastDay = new Date(y, m + 1, 0);
+        const start = new Date(firstDay);
+        start.setDate(firstDay.getDate() - firstDay.getDay());
+        const end = new Date(lastDay);
+        end.setDate(lastDay.getDate() + (6 - lastDay.getDay()));
+        const totalDays = Math.round((Date.UTC(end.getFullYear(), end.getMonth(), end.getDate()) - Date.UTC(start.getFullYear(), start.getMonth(), start.getDate())) / 86400000) + 1;
+        let html = `<div class="cal-weekdays-header">${dayNamesShort.map(d=>`<div>${d}</div>`).join('')}</div><div class="cal-month-grid">`;
+        for (let i = 0; i < totalDays; i++) {
+          const d = new Date(start);
+          d.setDate(start.getDate() + i);
+          html += calDayCellHTML(d, d.getMonth() !== m, today);
+        }
+        container.innerHTML = html + `</div>`;
+      } else if (calCurrentView === 'week') {
+        const start = new Date(calCurrentDate); start.setDate(calCurrentDate.getDate() - calCurrentDate.getDay());
+        let html = `<div class="cal-week-list">`;
+        for (let i=0;i<7;i++) {
+          const d = new Date(start); d.setDate(start.getDate()+i); const k = calFormatDateKey(d), evs = calEventsMap[k]||[], p = calGetParasha(d);
+          html += `<div class="cal-week-row ${d.getDay()===6?'shabbat':''} ${calIsSameDay(d,today)?'today':''}" onclick="calOpenDayModal('${k}')"><div><strong>יום ${dayNamesFull[d.getDay()]} - ${d.getDate()} ב${gregMonthNames[d.getMonth()]}</strong><div style="font-size:0.85rem;color:#64748b;">${calFormatHebFull(d)}</div>${p?`<div class="cal-week-parasha-badge">✡️ ${calFormatParashaHTML(p)}</div>`:''}</div><div>${evs.length?`<span style="background:var(--cal-primary);color:#fff;padding:4px 10px;border-radius:12px;font-size:0.8rem;font-weight:700;">${evs.length} אירועים</span>`:'<span style="color:#64748b;font-size:0.8rem;">אין אירועים</span>'}</div></div>`;
+        }
+        container.innerHTML = html + `</div>`;
+      } else {
+        const y = calCurrentDate.getFullYear();
+        let html = `<div class="cal-year-grid">`;
+        for (let m=0;m<12;m++) {
+          const fd = new Date(y,m,1).getDay(), dim = new Date(y,m+1,0).getDate(), isCur = today.getFullYear()===y && today.getMonth()===m;
+          html += `<div class="cal-mini-month ${isCur?'current-m':''}" onclick="calCurrentDate.setMonth(${m});calSelectViewFromSlider('month');"><div class="cal-mini-month-title">${gregMonthNames[m]}</div><div class="cal-mini-days">`;
+          for(let e=0;e<fd;e++) html+='<div></div>';
+          for(let d=1;d<=dim;d++) html+=`<div class="cal-mini-day ${calIsSameDay(new Date(y,m,d),today)?'today-mini':''}">${d}</div>`;
+          html += `</div></div>`;
+        }
+        container.innerHTML = html + `</div>`;
+      }
+    }
+
+    function calDayCellHTML(d, isOther, today) {
+      const k = calFormatDateKey(d), evs = calEventsMap[k]||[], p = calGetParasha(d);
+      return `<div class="cal-day-cell ${isOther?'other-month':''} ${d.getDay()===6?'shabbat':''} ${calIsSameDay(d,today)?'today':''}" onclick="calOpenDayModal('${k}')"><div class="cal-dates-row"><span class="cal-greg-date">${d.getDate()}</span><span class="cal-heb-date">${calExtractHebParts(d).dayLetters}</span></div>${p?`<div class="cal-parasha-tag">${calFormatParashaHTML(p)}</div>`:''}${evs.length?`<div class="cal-event-preview-pill">${escapeHtml(evs[0].title)}</div>`:''}</div>`;
+    }
+
+    async function calOpenDayModal(k) {
+      calSelectedDate = k;
+      const d = calParseDateKey(k);
+      const scope = calGetActiveScope();
+      document.getElementById('calDayModalGreg').textContent = `יום ${dayNamesFull[d.getDay()]}, ${d.getDate()}/${d.getMonth()+1}/${d.getFullYear()}`;
+      document.getElementById('calDayModalHeb').textContent = calFormatHebFull(d);
+      const p = calGetParasha(d);
+      const pEl = document.getElementById('calDayModalParasha');
+      if (p) { pEl.textContent = `פרשת ${p}`; pEl.style.display = 'block'; }
+      else { pEl.style.display = 'none'; }
+
+      const evs = await calGetEventsByDate(k, scope);
+      if (evs.length > 0) {
+        await calRenderDayEvents(k);
+        document.getElementById('calDayModal').classList.add('open');
+      } else {
+        calOpenNewEventModal();
+      }
+    }
+
+    async function calRenderDayEvents(k) {
+      const scope = calGetActiveScope();
+      const evs = await calGetEventsByDate(k, scope), el = document.getElementById('calDayEventsList');
+      if (!evs.length) { el.innerHTML = `<div class="cal-empty-state">אין רשומות ליום זה בלוח הזה.<br>לחץ על <strong>"+ אירוע חדש"</strong>.</div>`; return; }
+      el.innerHTML = evs.map(ev => {
+        const metaParts = [];
+        if (ev.time) metaParts.push(`⏰ ${ev.time}`);
+        if (ev.note) metaParts.push(ev.note);
+        const metaHtml = metaParts.length ? `<div class="cal-event-meta-small">${escapeHtml(metaParts.join(' • '))}</div>` : '';
+
+        let attachHtml = '';
+        if (ev.attachment && ev.attachment.dataUrl && ev.attachment.type && ev.attachment.type.startsWith('image/')) {
+          attachHtml = `
+            <div class="cal-event-attachment-preview">
+              <img class="cal-event-attachment-img" src="${ev.attachment.dataUrl}" alt="" onclick="event.stopPropagation(); openImageLightbox(this.src);" />
+            </div>`;
+        }
+
+        return `
+          <div class="cal-event-row ${ev.completed?'is-done':''}">
+            <input type="checkbox" class="cal-task-checkbox" ${ev.completed?'checked':''} onchange="calToggleEventCompleted(${ev.id},'${k}',this.checked)">
+            <div class="cal-event-content">
+              <div class="cal-event-link-text ${ev.completed?'done-text':''}">${escapeHtml(ev.title)}</div>
+              ${metaHtml}
+              ${attachHtml}
+            </div>
+            <div class="cal-event-inline-actions">
+              <button class="cal-timer-event-btn ${calHasActiveTimer(ev.id,k)?'has-active-timer':''}" title="הפעל טיימר תזכורת" onclick="calOpenTaskTimerModal(${ev.id},'${k}')">⏱️</button>
+              <button class="cal-move-next-day-btn" title="העבר ליום הבא" onclick="calMoveEventToNextDay(${ev.id},'${k}')">&#8592;</button>
+              <button class="cal-delete-event-btn" title="מחק" onclick="calRemoveEvent(${ev.id},'${k}')">🗑️</button>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    async function calToggleEventCompleted(id, k, c) { const ev = (await calGetEventsByDate(k)).find(x=>x.id===id); if(!ev)return; ev.completed=c; await calUpdateEventInDB(ev); await calRenderDayEvents(k); await calRender(); triggerChangeFeedback(); }
+    async function calMoveEventToNextDay(id, k) { const ev = (await calGetEventsByDate(k)).find(x=>x.id===id); if(!ev)return; const n = calParseDateKey(k); n.setDate(n.getDate()+1); ev.dateKey=calFormatDateKey(n); await calUpdateEventInDB(ev); await calRenderDayEvents(k); await calRender(); }
+    async function calRemoveEvent(id, k) { await calDeleteEventFromDB(id); await calRenderDayEvents(k); await calRender(); }
+
+    function calOpenNewEventModal() {
+      calInitTimeWheelOptions();
+      const scope = calGetActiveScope();
+      const isEv = scope === 'events';
+      document.getElementById('calNewEventModalTitle').textContent = isEv ? 'הוספת אירוע חדש' : 'הוספת תור או בדיקה';
+      document.getElementById('calEventTextInput').placeholder = isEv ? 'הקלד כאן את שם האירוע...' : 'הקלד כאן את שם התור או הבדיקה...';
+      document.getElementById('calEventTextInput').value = '';
+      document.getElementById('calEventNoteInput').value = '';
+      document.getElementById('calEventHourSelect').value = '09';
+      document.getElementById('calEventMinuteSelect').value = '00';
+      document.getElementById('calNewEventDateLabel').textContent = document.getElementById('calDayModalHeb').textContent;
+      calDraftAttachment = null;
+      document.getElementById('calAttachmentInput').value = '';
+      calSyncAttachmentPreview();
+      document.getElementById('calNewEventModal').classList.add('open');
+      setTimeout(() => document.getElementById('calEventTextInput').focus(), 120);
+    }
+
+    async function calSaveNewEvent() {
+      const scope = calGetActiveScope();
+      const t = document.getElementById('calEventTextInput').value.trim();
+      const note = document.getElementById('calEventNoteInput').value.trim();
+      const hh = document.getElementById('calEventHourSelect').value;
+      const mm = document.getElementById('calEventMinuteSelect').value;
+      const timeStr = `${hh}:${mm}`;
+      if (!t && !note && !calDraftAttachment) { alert('אנא הזן שם אירוע, תור או בדיקה.'); return; }
+      await calAddEventToDB({
+        dateKey: calSelectedDate,
+        calendarScope: scope,
+        title: t || (scope === 'events' ? 'אירוע חדש' : 'תור / בדיקה'),
+        time: timeStr,
+        note,
+        attachment: calDraftAttachment ? { ...calDraftAttachment } : null,
+        completed: false,
+        createdAt: Date.now()
+      });
+      calDraftAttachment = null;
+      calCloseModal('calNewEventModal');
+      await calRenderDayEvents(calSelectedDate);
+      document.getElementById('calDayModal').classList.add('open');
+      await calRender();
+      triggerChangeFeedback();
+    }
+
+    function calGetTimersMap() { try{return JSON.parse(localStorage.getItem(CAL_TASK_TIMERS_KEY)||'{}');}catch{return{};} }
+    function calSaveTimersMap(m) { localStorage.setItem(CAL_TASK_TIMERS_KEY, JSON.stringify(m)); }
+    function calHasActiveTimer(id, k) { return Boolean(calGetTimersMap()[`${k}::${id}`]?.triggerAt > Date.now()); }
+    async function calOpenTaskTimerModal(id, k) { const ev = (await calGetEventsByDate(k)).find(x=>x.id===id); if(!ev)return; calTimerModalTarget={id:ev.id,dateKey:ev.dateKey,title:ev.title}; document.getElementById('calTaskTimerModalTaskName').textContent=ev.title; document.getElementById('calTaskTimerModal').classList.add('open'); }
+    function calSelectTimerOption(b) { calSelectedTimerChoice=b.dataset.minutes; document.querySelectorAll('#calTaskTimerModal .cal-timer-option-btn').forEach(x=>x.classList.toggle('selected',x===b)); }
+    async function calConfirmTaskTimer() {
+      if(!calTimerModalTarget)return;
+      const triggerAt = calSelectedTimerChoice==='tomorrow' ? (()=>{const t=new Date();t.setDate(t.getDate()+1);t.setHours(9,0,0,0);return t.getTime();})() : Date.now()+(parseInt(calSelectedTimerChoice,10)||10)*60000;
+      const key = `${calTimerModalTarget.dateKey}::${calTimerModalTarget.id}`, map = calGetTimersMap();
+      map[key] = {...calTimerModalTarget, triggerAt}; calSaveTimersMap(map); calScheduleTimerTimeout(key, map[key]);
+      calCloseModal('calTaskTimerModal'); if(calSelectedDate===calTimerModalTarget.dateKey && document.getElementById('calDayModal').classList.contains('open')) await calRenderDayEvents(calSelectedDate);
+    }
+    function calScheduleTimerTimeout(k, e) { if(calTaskTimerTimeouts[k])clearTimeout(calTaskTimerTimeouts[k]); const d=e.triggerAt-Date.now(); if(d<=0)calTriggerTimerSlider(k,e); else if(d<=2147483647)calTaskTimerTimeouts[k]=setTimeout(()=>calTriggerTimerSlider(k,e),d); }
+    function calRestoreAllTimers() { Object.entries(calGetTimersMap()).forEach(([k,e])=>{if(e?.triggerAt)calScheduleTimerTimeout(k,e);}); }
+    function calCheckDueTimers() { const m=calGetTimersMap(), now=Date.now(); for(const[k,e]of Object.entries(m))if(e?.triggerAt<=now){calTriggerTimerSlider(k,e);break;} }
+    function calTriggerTimerSlider(k, e) {
+      if(calTaskTimerTimeouts[k])clearTimeout(calTaskTimerTimeouts[k]); const m=calGetTimersMap(); delete m[k]; calSaveTimersMap(m);
+      calActiveTriggeredTimer={id:e.id,dateKey:e.dateKey,title:e.title}; document.getElementById('calTaskTimerAlertTitle').textContent=e.title;
+      document.getElementById('calTaskTimerBackdrop').classList.add('open'); document.getElementById('calTaskTimerSlider').classList.add('open');
+    }
+    function calCloseTimerSlider() { document.getElementById('calTaskTimerSlider').classList.remove('open'); document.getElementById('calTaskTimerBackdrop').classList.remove('open'); }
+    async function calMarkTimerTaskDone() { if(calActiveTriggeredTimer)await calToggleEventCompleted(calActiveTriggeredTimer.id,calActiveTriggeredTimer.dateKey,true); calActiveTriggeredTimer=null; calCloseTimerSlider(); }
+    function calRemindTimerTaskLater() { const t=calActiveTriggeredTimer; calCloseTimerSlider(); if(!t)return; calTimerModalTarget={...t}; document.getElementById('calTaskTimerModalTaskName').textContent=t.title; document.getElementById('calTaskTimerModal').classList.add('open'); }
+
+    async function calOpenBackupModal() { const scope = calGetActiveScope(); const all = (await calGetAllEvents()).filter(ev => calEventMatchesScope(ev, scope)); document.getElementById('calBackupStatsLabel').textContent = `סה״כ ${all.length} אירועים`; document.getElementById('calBackupModal').classList.add('open'); }
+    async function calBuildBackup() { const scope = calGetActiveScope(); const all = (await calGetAllEvents()).filter(ev => calEventMatchesScope(ev, scope)); return { all, jsonStr: JSON.stringify({app:'HebrewCalendarBackup',calendarScope:scope,exportedAt:new Date().toISOString(),events:all}), fileName:`calendar-${scope}-backup-${calFormatDateKey(new Date())}.json` }; }
+    async function calShareBackupToEmail() { const {all,jsonStr,fileName}=await calBuildBackup(); if(!all.length)return alert('אין אירועים לגיבוי.'); const f=new File([jsonStr],fileName,{type:'application/json'}); if(navigator.canShare?.({files:[f]})){try{await navigator.share({title:'גיבוי תורים ובדיקות',files:[f]});return;}catch(e){}} calDownloadJSON(jsonStr,fileName); }
+    async function calDownloadBackupFile() { const {all,jsonStr,fileName}=await calBuildBackup(); if(!all.length)return alert('אין אירועים לגיבוי.'); calDownloadJSON(jsonStr,fileName); }
+    function calDownloadJSON(s,n){const u=URL.createObjectURL(new Blob([s],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download=n;document.body.appendChild(a);a.click();document.body.removeChild(a);URL.revokeObjectURL(u);}
+    async function calRestoreFromBackup(e){const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=async ev=>{try{const d=JSON.parse(ev.target.result);const scope=calGetActiveScope();for(const x of d.events||[])if(x.dateKey&&x.title)await calAddEventToDB({dateKey:x.dateKey,calendarScope:x.calendarScope||d.calendarScope||scope,title:x.title,time:x.time||'',note:x.note||'',attachment:x.attachment||null,completed:Boolean(x.completed),createdAt:x.createdAt||Date.now()});alert('השחזור הושלם!');calCloseModal('calBackupModal');await calRender();}catch{alert('שגיאה בקובץ.');}};r.readAsText(f);}
+    function calCloseModal(id){document.getElementById(id).classList.remove('open');}
+    function calCloseOnOverlay(e,id){if(e.target.id===id)calCloseModal(id);}
+
+    calInitTimeWheelOptions();
+    updateSoundMenuUI();
+    hydrateProductPhotosFromMemory();
+    initSpeech(); renderHome(); syncFromGoogleScript(false); setInterval(()=>syncFromGoogleScript(false), SYNC_INTERVAL_MS);
+    calInitDB().then(()=>{calRestoreAllTimers();setInterval(calCheckDueTimers,10000);});
+  </script>
+</body>
+</html>
