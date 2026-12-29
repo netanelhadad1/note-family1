@@ -1412,7 +1412,7 @@
   <script>
     const DRIVE_FOLDER_URL = "https://drive.google.com/drive/folders/1VOZV1STjrMool9KdWT4DaNoVEPFCuCnQ";
     const SCRIPT_URL = "https://script.google.com/macros/s/AKfycby99IfTm0LbbQsqz6IDgkiHRCC3pRiuzwOKRYtKL4whzL1XRmeKlMUTqbVoS7OTwC2r/exec";
-    const SYNC_INTERVAL_MS = 1500;
+    const SYNC_INTERVAL_MS = 1000;
     const STORAGE_KEY = "shared_shopping_lists_v2";
     const LEGACY_STORAGE_KEY = "shared_shopping_note_v1";
     const SOUND_ENABLED_KEY = "app_sound_enabled_v1";
@@ -1752,6 +1752,14 @@
 
     function computeStateHash(st) { return JSON.stringify({ lists: st.lists, trash: st.trash, productBank: st.productBank || [], productPhotos: productPhotosMap }); }
 
+    function refreshAllVisibleViews() {
+      if (document.getElementById("screen-home").classList.contains("active")) renderHome();
+      if (document.getElementById("screen-detail").classList.contains("active")) renderDetail();
+      if (document.getElementById("screen-catalog").classList.contains("active")) renderCatalog();
+      if (document.getElementById("screen-trash").classList.contains("active")) renderTrash();
+      if (document.getElementById("screen-calendar").classList.contains("active")) calRender();
+    }
+
     async function saveState(notifySync = false) {
       hydrateProductPhotosFromMemory();
       state.updatedAt = Date.now();
@@ -1763,7 +1771,10 @@
         await fetch(SCRIPT_URL, { method: "POST", mode: "no-cors", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(toScriptPayload(state)) });
         setSyncDots("");
       } catch (_) { setSyncDots("offline"); }
-      finally { isSaving = false; }
+      finally {
+        isSaving = false;
+        setTimeout(() => syncFromGoogleScript(false), 150);
+      }
     }
 
     async function syncFromGoogleScript(isManual = false) {
@@ -1775,16 +1786,15 @@
         const incoming = fromScriptPayload(data);
         if (data && (data.currentNote || Array.isArray(data.lists))) {
           const incomingHash = computeStateHash(incoming);
-          if (incomingHash !== lastServerHash && ((Number(incoming.updatedAt) || 0) > state.updatedAt || isManual)) {
-            lastServerHash = incomingHash; state = incoming;
-            hydrateProductPhotosFromMemory();
-            if (!state.lists.some(l => l.id === currentListId)) currentListId = state.lists[0]?.id || null;
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-            if (document.getElementById("screen-home").classList.contains("active")) renderHome();
-            if (document.getElementById("screen-detail").classList.contains("active")) renderDetail();
-            if (document.getElementById("screen-catalog").classList.contains("active")) renderCatalog();
-            if (document.getElementById("screen-trash").classList.contains("active")) renderTrash();
-            if (isManual) showSyncHourglass();
+          if (incomingHash !== lastServerHash) {
+            if ((Number(incoming.updatedAt) || 0) >= state.updatedAt || isManual) {
+              lastServerHash = incomingHash; state = incoming;
+              hydrateProductPhotosFromMemory();
+              if (!state.lists.some(l => l.id === currentListId)) currentListId = state.lists[0]?.id || null;
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+              refreshAllVisibleViews();
+              if (isManual) showSyncHourglass();
+            }
           }
         }
       } catch (_) { setSyncDots("offline"); }
@@ -1809,6 +1819,7 @@
         document.querySelectorAll(".cal-view-slider-option").forEach(b => b.classList.toggle("active", b.dataset.calView === "month"));
         calRender();
       }
+      syncFromGoogleScript(false);
     }
 
     const HE_STOP_WORDS = new Set(["ו", "של", "את", "עם", "על", "לי", "לנו", "תוסיף", "תוסיפי", "הוסף", "הוספי", "קח", "קחי", "תביא", "תביאי", "סמן", "סמני", "בבקשה", "פסיק"]);
@@ -2562,6 +2573,13 @@
     async function calRestoreFromBackup(e){const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=async ev=>{try{const d=JSON.parse(ev.target.result);const scope=calGetActiveScope();for(const x of d.events||[])if(x.dateKey&&x.title)await calAddEventToDB({dateKey:x.dateKey,calendarScope:x.calendarScope||d.calendarScope||scope,title:x.title,time:x.time||'',note:x.note||'',attachment:x.attachment||null,completed:Boolean(x.completed),createdAt:x.createdAt||Date.now()});alert('השחזור הושלם!');calCloseModal('calBackupModal');await calRender();}catch{alert('שגיאה בקובץ.');}};r.readAsText(f);}
     function calCloseModal(id){document.getElementById(id).classList.remove('open');}
     function calCloseOnOverlay(e,id){if(e.target.id===id)calCloseModal(id);}
+
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) syncFromGoogleScript(false);
+    });
+    window.addEventListener("focus", () => {
+      syncFromGoogleScript(false);
+    });
 
     calInitTimeWheelOptions();
     updateSoundMenuUI();
