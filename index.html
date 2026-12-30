@@ -1412,7 +1412,7 @@
   <script>
     const DRIVE_FOLDER_URL = "https://drive.google.com/drive/folders/1VOZV1STjrMool9KdWT4DaNoVEPFCuCnQ";
     const SCRIPT_URL = "https://script.google.com/macros/s/AKfycby99IfTm0LbbQsqz6IDgkiHRCC3pRiuzwOKRYtKL4whzL1XRmeKlMUTqbVoS7OTwC2r/exec";
-    const SYNC_INTERVAL_MS = 1000;
+    const SYNC_INTERVAL_MS = 3500;
     const STORAGE_KEY = "shared_shopping_lists_v2";
     const LEGACY_STORAGE_KEY = "shared_shopping_note_v1";
     const SOUND_ENABLED_KEY = "app_sound_enabled_v1";
@@ -1441,6 +1441,7 @@
     let currentListId = state.lists[0]?.id || null;
     let actionListId = null, editingItemIdx = null, draftItem = null, lastTrashed = null, snackbarTimer = null, hourglassTimer = null;
     let lastServerHash = "", isSaving = false, isSyncing = false;
+    let pendingSave = false, pendingSaveNotify = false, lastSyncErrorCount = 0;
     let isTestMode = false, testCheckedSet = new Set();
     let soundEnabled = localStorage.getItem(SOUND_ENABLED_KEY) !== "0";
     const actionAudio = new Audio("55.mp3");
@@ -1517,7 +1518,7 @@
       document.getElementById("imageLightboxImg").removeAttribute("src");
     }
 
-    function removeImageBackground(img, maxDim = 240, tolerance = 42) {
+    function removeImageBackground(img, maxDim = 160, tolerance = 42) {
       const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
       const w = Math.max(1, Math.round(img.width * scale));
       const h = Math.max(1, Math.round(img.height * scale));
@@ -1760,45 +1761,182 @@
       if (document.getElementById("screen-calendar").classList.contains("active")) calRender();
     }
 
+    function buildSafePayload(st, includePhotos = true) {
+      const payload = toScriptPayload(st);
+      if (!includePhotos) {
+        payload.productPhotos = {};
+        if (Array.isArray(payload.lists)) {
+          payload.lists = payload.lists.map(l => ({
+            ...l,
+            items: (l.items || []).map(i => ({ ...i, photo: "" }))
+          }));
+        }
+        if (payload.currentNote && Array.isArray(payload.currentNote.items)) {
+          payload.currentNote.items = payload.currentNote.items.map(i => ({ ...i, photo: "" }));
+        }
+        if (Array.isArray(payload.history)) {
+          payload.history = payload.history.map(h => ({
+            ...h,
+            items: (h.items || []).map(i => ({ ...i, photo: "" }))
+          }));
+        }
+      }
+      return payload;
+    }
+
+    // שמירה מיידית ל-localStorage עם הגנה מפני חריגת מקום
+    function persistLocalState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        // אם הזיכרון המקומי מלא בגלל תמונות כבדות - נשמור את הטקסט והרשימות ללא התמונות כדי ששום דבר לא יימחק
+        try {
+          const safeState = buildSafePayload(state, false);
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            lists: safeState.lists,
+            trash: safeState.trash,
+            productBank: safeState.productBank,
+            updatedAt: state.updatedAt
+          }));
+        } catch (_) {}
+      }
+    }
+
+    // שליחת שמירה מהירה בעת סגירה / יציאה מהאפליקציה
+    function flushPendingSaveOnExit() {
+      persistLocalState();
+      try {
+        let payloadObj = buildSafePayload(state, true);
+        let bodyStr = JSON.stringify(payloadObj);
+        if (bodyStr.length > 60000) {
+          payloadObj = buildSafePayload(state, false);
+          bodyStr = JSON.stringify(payloadObj);
+        }
+        if (navigator.sendBeacon) {
+          const blob = new Blob([bodyStr], { type: "text/plain;charset=utf-8" });
+          navigator.sendBeacon(SCRIPT_URL, blob);
+        }
+      } catch (_) {}
+    }
+
     async function saveState(notifySync = false) {
       hydrateProductPhotosFromMemory();
       state.updatedAt = Date.now();
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      lastServerHash = computeStateHash(state);
-      isSaving = true; setSyncDots("syncing");
+      persistLocalState();
+
+      if (isSaving) {
+        pendingSave = true;
+        pendingSaveNotify = pendingSaveNotify || notifySync;
+        return;
+      }
+
+      isSaving = true;
+      setSyncDots("syncing");
       if (notifySync) showSyncHourglass();
+
       try {
-        await fetch(SCRIPT_URL, { method: "POST", mode: "no-cors", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(toScriptPayload(state)) });
+        let payloadObj = buildSafePayload(state, true);
+        let bodyStr = JSON.stringify(payloadObj);
+
+        if (bodyStr.length > 450000) {
+          payloadObj = buildSafePayload(state, false);
+          bodyStr = JSON.stringify(payloadObj);
+        }
+
+        await fetch(SCRIPT_URL, {
+          method: "POST",
+          mode: "no-cors",
+          keepalive: true,
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: bodyStr
+        });
+
+        lastServerHash = computeStateHash(state);
+        lastSyncErrorCount = 0;
         setSyncDots("");
-      } catch (_) { setSyncDots("offline"); }
-      finally {
+      } catch (err) {
+        lastSyncErrorCount++;
+        setSyncDots("offline");
+      } finally {
         isSaving = false;
-        setTimeout(() => syncFromGoogleScript(false), 150);
+
+        if (pendingSave) {
+          const nextNotify = pendingSaveNotify;
+          pendingSave = false;
+          pendingSaveNotify = false;
+          setTimeout(() => saveState(nextNotify), 250);
+        } else {
+          setTimeout(() => syncFromGoogleScript(false), 800);
+        }
       }
     }
 
     async function syncFromGoogleScript(isManual = false) {
-      if (isSaving || isSyncing || editingItemIdx !== null || document.getElementById("bankModal").classList.contains("open")) return;
-      isSyncing = true; setSyncDots("syncing");
+      if (
+        isSaving ||
+        isSyncing ||
+        editingItemIdx !== null ||
+        document.getElementById("bankModal").classList.contains("open")
+      ) {
+        return;
+      }
+
+      isSyncing = true;
+      if (isManual) setSyncDots("syncing");
+
       try {
-        const data = await (await fetch(SCRIPT_URL + "?t=" + Date.now(), { cache: "no-store" })).json();
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 8000);
+
+        const res = await fetch(SCRIPT_URL + "?t=" + Date.now(), {
+          cache: "no-store",
+          signal: controller.signal
+        });
+        clearTimeout(timeoutId);
+
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+
+        lastSyncErrorCount = 0;
         setSyncDots("");
+
         const incoming = fromScriptPayload(data);
         if (data && (data.currentNote || Array.isArray(data.lists))) {
           const incomingHash = computeStateHash(incoming);
-          if (incomingHash !== lastServerHash) {
-            if ((Number(incoming.updatedAt) || 0) >= state.updatedAt || isManual) {
-              lastServerHash = incomingHash; state = incoming;
+          const localHash = computeStateHash(state);
+
+          if (incomingHash !== localHash) {
+            const incomingTime = Number(incoming.updatedAt) || 0;
+            const localTime = Number(state.updatedAt) || 0;
+
+            if (incomingTime > localTime || isManual) {
+              lastServerHash = incomingHash;
+              state = incoming;
               hydrateProductPhotosFromMemory();
-              if (!state.lists.some(l => l.id === currentListId)) currentListId = state.lists[0]?.id || null;
-              localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+
+              if (!state.lists.some(l => l.id === currentListId)) {
+                currentListId = state.lists[0]?.id || null;
+              }
+
+              persistLocalState();
               refreshAllVisibleViews();
               if (isManual) showSyncHourglass();
+            } else if (localTime > incomingTime) {
+              // המכשיר המקומי חדש יותר מהדרייב — נדחוף את השינויים המקומיים כדי שלא יימחקו!
+              saveState(false);
             }
+          } else {
+            lastServerHash = incomingHash;
           }
         }
-      } catch (_) { setSyncDots("offline"); }
-      finally { isSyncing = false; }
+      } catch (err) {
+        lastSyncErrorCount++;
+        if (lastSyncErrorCount >= 2 || isManual) {
+          setSyncDots("offline");
+        }
+      } finally {
+        isSyncing = false;
+      }
     }
 
     function getTodayFullDate() {
@@ -2052,7 +2190,7 @@
       reader.onload = (ev) => {
         const img = new Image();
         img.onload = () => {
-          const cleanPhoto = removeImageBackground(img, 240, 42);
+          const cleanPhoto = removeImageBackground(img, 160, 42);
           draftItem.photo = cleanPhoto;
           const list = getCurrentList();
           if (list && !isRegularList(list) && !isCalendarList(list)) {
@@ -2111,31 +2249,47 @@
       if (navigator.clipboard) await navigator.clipboard.writeText(text);
     }
 
+    function addCustomItemFromInput() {
+      const input = document.getElementById("catalog-search");
+      const val = input.value.trim();
+      if (!val) return;
+      const list = getCurrentList();
+      if (!list) return;
+      if (!list.items.some(i => i.name === val)) {
+        const photo = (!isRegularList(list) && !isCalendarList(list)) ? getProductPhotoFromMemory(val) : "";
+        list.items.push({ name: val, checked: false, qty: 1, note: "", photo });
+        triggerChangeFeedback();
+      }
+      if (!isRegularList(list) && !state.productBank.includes(val)) {
+        state.productBank.unshift(val);
+      }
+      input.value = ""; // ניקוי מיידי של התיבה לכתיבת המוצר הבא
+      saveState(false);
+      renderCatalog();
+      input.focus();
+    }
+
     document.getElementById("btn-open-catalog").onclick = () => { document.getElementById("catalog-search").value = ""; showScreen("screen-catalog"); };
     document.getElementById("btn-catalog-back").onclick = () => showScreen("screen-detail");
     document.getElementById("btn-catalog-done").onclick = () => { saveState(true); showScreen("screen-detail"); };
     document.getElementById("catalog-search").oninput = renderCatalog;
-    document.getElementById("btn-add-custom-item").onclick = () => {
-      const input = document.getElementById("catalog-search"), val = input.value.trim(); if (!val) return;
-      const list = getCurrentList();
-      if (!list.items.some(i=>i.name===val)) {
-        const photo = (!isRegularList(list) && !isCalendarList(list)) ? getProductPhotoFromMemory(val) : "";
-        list.items.push({name:val,checked:false,qty:1,note:"",photo});
-        triggerChangeFeedback();
+    document.getElementById("catalog-search").onkeydown = (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        addCustomItemFromInput();
       }
-      if (!isRegularList(list) && !state.productBank.includes(val)) state.productBank.unshift(val);
-      saveState(false); input.value = ""; renderCatalog();
     };
+    document.getElementById("btn-add-custom-item").onclick = addCustomItemFromInput;
 
     function renderCatalog() {
       const list = getCurrentList(); if (!list) return;
-      const isReg = isRegularList(list), q = document.getElementById("catalog-search").value.trim(), c = document.getElementById("catalog-list");
+      const isReg = isRegularList(list), inputEl = document.getElementById("catalog-search"), q = inputEl.value.trim(), c = document.getElementById("catalog-list");
       const source = isReg ? list.items.map(i=>({name:i.name})) : (state.productBank||[]).filter(n=>!q||n.includes(q)).map(name=>({name}));
-      let html = q ? `<div class="catalog-row"><div class="catalog-info"><button class="add-circle" data-add="${escapeHtml(q)}">+</button><span>הוסף "${escapeHtml(q)}"</span></div></div>` : "";
+      let html = q ? `<div class="catalog-row"><div class="catalog-info"><button class="add-circle" data-add="${escapeHtml(q)}" data-clear="1">+</button><span>הוסף "${escapeHtml(q)}"</span></div></div>` : "";
       html += source.map(it => {
         const added = list.items.some(i=>i.name===it.name);
         const photoSrc = !isReg ? getProductPhotoFromMemory(it.name) : "";
-        return `<div class="catalog-row"><div class="catalog-info">${added?`<button type="button" class="delete-mini-btn" data-rem="${escapeHtml(it.name)}">מחק</button>`:`<button class="add-circle" data-add="${escapeHtml(it.name)}">+</button>`}${photoSrc?`<img class="item-thumb" src="${photoSrc}" alt=""/>`:""}<span>${escapeHtml(it.name)}</span></div>${added?`<span class="added-label">נוסף</span>`:""}</div>`;
+        return `<div class="catalog-row"><div class="catalog-info">${added?`<button type="button" class="delete-mini-btn" data-rem="${escapeHtml(it.name)}">מחק</button>`:`<button class="add-circle" data-add="${escapeHtml(it.name)}" ${q?"data-clear=\"1\"":""}>+</button>`}${photoSrc?`<img class="item-thumb" src="${photoSrc}" alt=""/>`:""}<span>${escapeHtml(it.name)}</span></div>${added?`<span class="added-label">נוסף</span>`:""}</div>`;
       }).join("");
       c.innerHTML = html;
       c.querySelectorAll("[data-add]").forEach(b => b.onclick = () => {
@@ -2143,6 +2297,10 @@
           const photo = (!isRegularList(list) && !isCalendarList(list)) ? getProductPhotoFromMemory(b.dataset.add) : "";
           list.items.push({name:b.dataset.add,checked:false,qty:1,note:"",photo});
           triggerChangeFeedback();
+        }
+        if (b.dataset.clear === "1" || inputEl.value.trim()) {
+          inputEl.value = "";
+          inputEl.focus();
         }
         saveState(false); renderCatalog();
       });
@@ -2574,8 +2732,12 @@
     function calCloseModal(id){document.getElementById(id).classList.remove('open');}
     function calCloseOnOverlay(e,id){if(e.target.id===id)calCloseModal(id);}
 
+    // שמירה מיידית לפני יציאה או העברה לרקע
+    window.addEventListener("pagehide", flushPendingSaveOnExit);
+    window.addEventListener("beforeunload", flushPendingSaveOnExit);
     document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) syncFromGoogleScript(false);
+      if (document.hidden) flushPendingSaveOnExit();
+      else syncFromGoogleScript(false);
     });
     window.addEventListener("focus", () => {
       syncFromGoogleScript(false);
